@@ -68,7 +68,11 @@ A rename shows up as a delete plus a create. With `redirect_dir` off, renaming a
 
 ### Keep
 
-1. Check for conflicts. The kernel does not allow changes to the lower directory while it is mounted, yet the user can still edit their files. For each affected path, treat a project-side `ctime` later than the session start as a conflict, including on the parent directory for deleted or newly created names. Stop and show conflicts; never overwrite silently.
+1. Check for conflicts. The kernel does not allow changes to the lower directory while it is mounted, yet the user can still edit their files. Stop and show conflicts; never overwrite silently. "Changed" means a project-side `ctime` later than the session start, which is read from a file written at the start.
+   - Edited or replaced: conflict if the project's version changed.
+   - Created: conflict if the name now exists in the project.
+   - Deleted: conflict if the project's version, or anything under a deleted directory, changed. Already gone is not a conflict.
+   - Marked `user.overlay.origin` but missing in the project: conflict if the parent directory changed, because the user may have deleted the file.
 2. Write a plan to the session's journal before touching the project.
 3. Apply each file through a temporary file in the target directory, then `rename`. Apply deletions last.
 4. Mark each step done in the journal, so an interrupted keep can resume.

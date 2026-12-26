@@ -4,7 +4,7 @@ Last updated: 2026-12-26
 
 ## Now
 
-**Phase:** M0 is done: every spike works on Joe's machine. Joe builds locally with Claude Code on the Linux Lite machine. Next: M1, file capture.
+**Phase:** M0 is done: every spike works on Joe's machine. Joe builds locally with Claude Code on the Linux Lite machine. Next: M1, file capture. The approved plan is in [m1-plan.md](m1-plan.md).
 
 - [x] Check existing tools: [comparison](https://claude.ai/artifact/WUW94ai5mh3TxZhp5VF8ES)
 - [x] Joe chose the direction: keep the original plan
@@ -64,6 +64,7 @@ Each one is small and throwaway. Its result goes into `architecture.md`.
 | 2026-12-26 | Keep or discard applies to the whole session, not per file | Joe |
 | 2026-12-26 | Landlock comes after the MVP | Joe |
 | 2026-12-26 | Command logging uses a helper installed with `sudo`, again after each helper update | Joe |
+| 2026-12-26 | M1 plan approved: dependencies `nix`, `clap`, `thiserror`, `anyhow`, `serde`, `serde_json`; the narrower conflict rule; CI on GitHub | Joe |
 | 2026-12-26 | Licence: `MIT OR Apache-2.0`; kernel-side eBPF code `MIT OR GPL-2.0`, declared as `Dual MIT/GPL` | Joe |
 | 2026-12-26 | MVP accepts that direct renames of existing directories fail with `EXDEV` in the overlay, and tells users | Joe |
 
@@ -86,6 +87,7 @@ Joe confirmed the four main ones on 2026-12-26; they are under Decisions. These 
 
 ## Log
 
+- 2026-12-26: M1 plan written after testing the open points on kernel 6.8.
 - 2026-12-26: Joe had the project published at https://github.com/twinyjoe/agent-flight-recorder (public). Commits use the GitHub no-reply address.
 - 2026-12-26: eBPF spike in `spikes/exec/` works with `CAP_BPF` and `CAP_PERFMON` only, and lost no events. M0 is done.
 - 2026-12-26: A real Claude Code session ran in the overlay. The real project was unchanged and every change was captured.
