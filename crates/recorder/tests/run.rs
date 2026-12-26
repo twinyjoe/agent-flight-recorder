@@ -59,6 +59,8 @@ fn changes_are_captured_and_the_project_is_untouched() {
     assert!(messages.contains(&format!(
         "session {id} is pending. Your files have not changed."
     )));
+    let list = format!("session {id} has ended. 2 files changed:\n  A new.txt\n  M old.txt\n");
+    assert!(messages.contains(&list), "{messages}");
 }
 
 #[test]

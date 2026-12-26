@@ -71,6 +71,10 @@ Joe ran a real Claude Code 2.1.358 session through the spike on 2026-12-26, on a
 | Directory with xattr `user.overlay.opaque=y` | Replaced: everything the project had under it is deleted, then the contents apply |
 | Other directory | Merge: recurse, and compare mode |
 
+A file that was only touched, with the same content and mode, is not a change. Links are never followed, on either side. A directory that the agent made unreadable is reported as such.
+
+**Git-ignored folders** become one row. `recorder` copies the `.gitignore` files, as the agent left them, and the project's index into a scratch repository in the session directory, and asks `git check-ignore` there. So Git reads no settings that the agent wrote, and the project is not touched. Folders with tracked files are not collapsed. Changes in `.git/` are one row too. Without Git, every file is listed.
+
 A rename shows up as a delete plus a create. With `redirect_dir` off, renaming a directory that exists in the project returns `EXDEV`; `mv` falls back to copying, but some programs will report an error.
 
 ### Keep

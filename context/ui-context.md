@@ -47,6 +47,21 @@ It exits with the agent's exit status, or 128 plus the signal number. If `record
 
 **Commands view.** Time, command, exit status, duration, in start order. Children are indented under their parent. Failed commands are marked. Opening a row shows full arguments, working directory and PID.
 
+### Plain-text list (M1)
+
+Printed after a run, at most 40 rows, and in full by `recorder review`:
+
+```text
+1,204 files changed:
+  M src/cart.rs
+  D old/ (3 files)
+  M run.sh (mode 644 to 755)
+  A current -> releases/2
+  A target/ (1,190 files, ignored by Git)
+```
+
+A new folder is shown only through its contents, unless it is empty.
+
 ## Keys **[A]**
 
 | Key | Action |

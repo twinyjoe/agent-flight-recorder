@@ -43,8 +43,10 @@ pub fn check(store: &Store, directory: &Path) -> Result<PathBuf> {
 /// checked for other owners, because reading a large project would take long.
 pub fn warnings(store: &Store, project: &Path) -> Result<Vec<Warning>> {
     let mut warnings = Vec::new();
-    if let Some(outside) = git_data_outside(project)? {
-        warnings.push(Warning::GitDataOutside(outside));
+    if let Some(Repository { data, .. }) = repository(project)?
+        && !data.starts_with(project)
+    {
+        warnings.push(Warning::GitDataOutside(data));
     }
     let user = getuid().as_raw();
     for entry in fs::read_dir(project).context("read", project)? {
@@ -63,13 +65,21 @@ pub fn warnings(store: &Store, project: &Path) -> Result<Vec<Warning>> {
     Ok(warnings)
 }
 
+/// A Git repository that contains the project.
+pub(crate) struct Repository {
+    /// The directory with `.git` in it.
+    pub(crate) top: PathBuf,
+    /// Where Git keeps its data.
+    pub(crate) data: PathBuf,
+}
+
 /// Finds the repository the way Git does: the nearest `.git`, going upwards. In
 /// worktrees and submodules it is a file that names the real directory.
-fn git_data_outside(project: &Path) -> Result<Option<PathBuf>> {
-    for directory in project.ancestors() {
-        let git = directory.join(".git");
+pub(crate) fn repository(project: &Path) -> Result<Option<Repository>> {
+    for top in project.ancestors() {
+        let git = top.join(".git");
         let data = match fs::metadata(&git) {
-            Err(e) if matches!(e.kind(), io::ErrorKind::NotFound) => continue,
+            Err(e) if e.kind() == io::ErrorKind::NotFound => continue,
             // Not readable, so not usable by the agent either.
             Err(_) => return Ok(None),
             Ok(metadata) if metadata.is_dir() => git,
@@ -78,11 +88,13 @@ fn git_data_outside(project: &Path) -> Result<Option<PathBuf>> {
                 let Some(target) = text.trim_end().strip_prefix("gitdir: ") else {
                     return Ok(None);
                 };
-                directory.join(target)
+                top.join(target)
             }
         };
-        let data = fs::canonicalize(&data).unwrap_or(data);
-        return Ok((!data.starts_with(project)).then_some(data));
+        return Ok(Some(Repository {
+            top: top.to_owned(),
+            data: fs::canonicalize(&data).unwrap_or(data),
+        }));
     }
     Ok(None)
 }

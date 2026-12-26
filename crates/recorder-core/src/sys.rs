@@ -1,10 +1,13 @@
-//! The only module of this crate with `unsafe` code: starting the agent, and
-//! signal settings.
+//! The only module of this crate with `unsafe` code: starting the agent, signal
+//! settings, and extended attributes.
 #![allow(unsafe_code)]
 
+use std::ffi::{CStr, CString};
 use std::io;
 use std::os::fd::OwnedFd;
+use std::os::unix::ffi::OsStrExt;
 use std::os::unix::process::CommandExt;
+use std::path::Path;
 use std::process::{Child, Command};
 use std::sync::atomic::{AtomicBool, Ordering};
 
@@ -98,4 +101,30 @@ pub(crate) fn spawn(
             _ => StartError::Program(error),
         }
     })
+}
+
+/// Reads a short extended attribute, without following a link. Longer values
+/// than expected give an error.
+pub(crate) fn attribute(path: &Path, name: &CStr) -> io::Result<Option<Vec<u8>>> {
+    let path = CString::new(path.as_os_str().as_bytes())?;
+    let mut value = vec![0; 64];
+    // SAFETY: both names end in NUL, and the length is that of the buffer.
+    let length = unsafe {
+        libc::lgetxattr(
+            path.as_ptr(),
+            name.as_ptr(),
+            value.as_mut_ptr().cast(),
+            value.len(),
+        )
+    };
+    match usize::try_from(length) {
+        Ok(length) => {
+            value.truncate(length);
+            Ok(Some(value))
+        }
+        Err(_) => match io::Error::last_os_error() {
+            e if matches!(e.raw_os_error(), Some(libc::ENODATA | libc::EOPNOTSUPP)) => Ok(None),
+            e => Err(e),
+        },
+    }
 }

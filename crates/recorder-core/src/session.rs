@@ -281,6 +281,11 @@ impl Session {
         self.dir.join(UPPER)
     }
 
+    /// A name in the session directory for [`crate::summary::rows`].
+    pub fn scratch(&self) -> PathBuf {
+        self.dir.join("scratch")
+    }
+
     pub(crate) fn work(&self) -> PathBuf {
         self.dir.join(WORK)
     }

@@ -1,7 +1,9 @@
 //! The `recorder` command.
 
+mod report;
+
 use std::ffi::{OsStr, OsString};
-use std::io::{self, Write};
+use std::io::{self, BufWriter, Write};
 use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 use std::time::Duration;
@@ -9,8 +11,11 @@ use std::time::Duration;
 use clap::{Parser, Subcommand};
 use recorder_core::project::{self, Warning};
 use recorder_core::run::{self, Notice};
-use recorder_core::session::{Store, Summary};
+use recorder_core::session::{State, Store, Summary};
 use recorder_core::{Error, display};
+
+/// A long list would push the agent's own last words off the screen.
+const ROWS_AFTER_RUN: usize = 40;
 
 /// Record what an AI coding agent does, then keep or discard its file changes.
 #[derive(Parser)]
@@ -30,6 +35,11 @@ enum Command {
     },
     /// List sessions and their state
     List,
+    /// Show what a session changed
+    Review {
+        /// The session ID. Without it, the newest pending session
+        id: Option<String>,
+    },
 }
 
 fn main() -> ExitCode {
@@ -37,6 +47,9 @@ fn main() -> ExitCode {
     let result = match cli.command {
         Command::Run { command } => run(&command),
         Command::List => list().map(|()| ExitCode::SUCCESS),
+        Command::Review { id } => {
+            report::ignore_closed_pipe(review(id)).map(|()| ExitCode::SUCCESS)
+        }
     };
     result.unwrap_or_else(|error| {
         eprintln!("recorder: {error:#}");
@@ -82,13 +95,73 @@ fn run(command: &[OsString]) -> anyhow::Result<ExitCode> {
             Notice::Stopping => eprintln!("recorder: stopping the remaining processes."),
         },
     )?;
+    let id = &session.meta().id;
+    eprint!("recorder: session {id} has ended. ");
+    // The agent's exit status matters more than a list that `review` can repeat.
+    if let Err(error) = report::print(&mut io::stderr(), &session, ROWS_AFTER_RUN) {
+        eprintln!("The changes could not be listed: {error:#}");
+    }
     eprintln!(
-        "recorder: session {} is pending. Your files have not changed. Keep and discard are not \
-         built yet; the changes are in {}",
-        session.meta().id,
-        short_path(&session.upper(), std::env::home_dir()),
+        "recorder: session {id} is pending. Your files have not changed. Keep and discard are \
+         not built yet."
     );
     Ok(ExitCode::from(session.meta().exit_code.unwrap_or(125)))
+}
+
+fn review(id: Option<String>) -> anyhow::Result<()> {
+    let store = Store::open(&Store::default_root()?)?;
+    let id = match id {
+        Some(id) => id,
+        None => {
+            let pending = store
+                .list()?
+                .into_iter()
+                .flatten()
+                .find(|session| session.state() == State::Pending);
+            match pending {
+                Some(session) => session.meta.id,
+                None => {
+                    println!("No session is pending.");
+                    return Ok(());
+                }
+            }
+        }
+    };
+    let session = store.session(&id)?;
+    let meta = session.meta();
+    let mut out = BufWriter::new(io::stdout().lock());
+    let command: Vec<String> = meta
+        .command
+        .iter()
+        .map(|arg| display::escape(&arg.0))
+        .collect();
+    writeln!(
+        out,
+        "Session {id}, {}: {} in {}",
+        age(meta.started_at.age()),
+        command.join(" "),
+        short_path(Path::new(&meta.project.0), std::env::home_dir()),
+    )?;
+    match meta.state {
+        State::Kept | State::Discarded => {
+            writeln!(
+                out,
+                "Its changes were {}, and are no longer stored here.",
+                meta.state
+            )?;
+        }
+        State::Running | State::Pending | State::Applying => {
+            if meta.state == State::Running {
+                writeln!(
+                    out,
+                    "The recorder was interrupted, so this may be incomplete."
+                )?;
+            }
+            report::print(&mut out, &session, usize::MAX)?;
+        }
+    }
+    out.flush()?;
+    Ok(())
 }
 
 fn describe(warning: &Warning) -> String {
