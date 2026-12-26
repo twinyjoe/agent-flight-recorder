@@ -3,15 +3,19 @@
 pub mod changes;
 pub mod display;
 mod error;
+mod journal;
+pub mod keep;
 mod overlay;
 pub mod project;
 mod remove;
 pub mod run;
 pub mod session;
+mod stage;
 pub mod summary;
 mod sys;
 mod terminal;
 mod text;
+mod tree;
 
 pub use error::{Error, Result};
 pub use text::RawText;

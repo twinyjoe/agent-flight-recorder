@@ -37,6 +37,30 @@ pub enum Error {
     InUse(String),
     #[error("session {id} still has {count} running processes; end them first")]
     StillRunning { id: String, count: usize },
+    #[error(
+        "{} could not be read, so keep cannot know everything that changed; nothing was kept, \
+         and your files have not changed",
+        crate::display::path(.0)
+    )]
+    Unreadable(PathBuf),
+    #[error("{} is in the way; nothing was kept, and your files have not changed", crate::display::path(.0))]
+    StageTaken(PathBuf),
+    #[error("could not keep the changes, so your files were put back as they were")]
+    KeepUndone { source: Box<Error> },
+    #[error(
+        "session {id} is only partly kept, and could neither be finished nor put back; solve the \
+         problem and run `recorder review {id}` again"
+    )]
+    KeepStuck { id: String, source: Box<Error> },
+    #[error(
+        "{} also changed outside the session; both versions are safe, the other one is {}. Move \
+         one of them somewhere else",
+        crate::display::path(.path),
+        crate::display::path(.other)
+    )]
+    TwoVersions { path: PathBuf, other: PathBuf },
+    #[error("keeping session {0} was interrupted; run `recorder review {0}` before a new session")]
+    KeepInterrupted(String),
     #[error("could not find a free session ID")]
     NoFreeId,
     #[error("{} is the root of the file system, which cannot be recorded", crate::display::path(.0))]

@@ -3,80 +3,18 @@
 
 mod common;
 
-use std::fs::{self, File};
+use std::fs;
 use std::io::{Read, Write};
 use std::os::unix::fs::symlink;
-use std::process::{Child, Stdio};
-use std::sync::mpsc::{Receiver, channel};
+use std::process::Stdio;
 use std::thread::sleep;
 use std::time::Duration;
 
-use common::{Sandbox, snapshot, text};
-use nix::pty::openpty;
+use common::{QUESTION, Sandbox, Terminal, snapshot, text};
 use nix::sys::signal::{Signal, kill};
 use nix::sys::termios::{LocalFlags, tcgetattr};
 use nix::unistd::Pid;
 use recorder_core::session::State;
-
-const QUESTION: &str = "press Enter to decide later: ";
-
-/// The recorder in a terminal of its own.
-struct Terminal {
-    child: Child,
-    keyboard: File,
-    screen: Receiver<Vec<u8>>,
-    seen: String,
-}
-
-impl Terminal {
-    fn start(sandbox: &Sandbox, args: &[&str]) -> Self {
-        let pty = openpty(None, None).unwrap();
-        let end = || Stdio::from(pty.slave.try_clone().unwrap());
-        let mut command = sandbox.recorder(args);
-        let child = command
-            .stdin(end())
-            .stdout(end())
-            .stderr(end())
-            .spawn()
-            .unwrap();
-        let mut output = File::from(pty.master.try_clone().unwrap());
-        let (sender, screen) = channel();
-        std::thread::spawn(move || {
-            let mut block = [0; 4096];
-            // Fails once the last user of the terminal is gone.
-            while let Ok(length @ 1..) = output.read(&mut block) {
-                if sender.send(block[..length].to_vec()).is_err() {
-                    break;
-                }
-            }
-        });
-        Self {
-            child,
-            keyboard: pty.master.into(),
-            screen,
-            seen: String::new(),
-        }
-    }
-
-    fn wait_for(&mut self, expected: &str) {
-        while !self.seen.contains(expected) {
-            match self.screen.recv_timeout(Duration::from_secs(20)) {
-                Ok(block) => self.seen.push_str(&String::from_utf8_lossy(&block)),
-                Err(_) => panic!("no {expected:?} in {:?}", self.seen),
-            }
-        }
-    }
-
-    fn answer(&mut self, line: &str) {
-        self.wait_for(QUESTION);
-        self.seen.clear();
-        self.keyboard.write_all(line.as_bytes()).unwrap();
-    }
-
-    fn exit_code(&mut self) -> Option<i32> {
-        self.child.wait().unwrap().code()
-    }
-}
 
 const AGENT: [&str; 4] = ["run", "sh", "-c", "echo x >> old.txt; echo x > new; exit 6"];
 

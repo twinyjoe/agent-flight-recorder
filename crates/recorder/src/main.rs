@@ -10,7 +10,7 @@ use std::process::ExitCode;
 use std::time::Duration;
 
 use clap::{Parser, Subcommand};
-use decide::Choice;
+use recorder_core::keep::Outcome;
 use recorder_core::project::{self, Warning};
 use recorder_core::run::{self, Notice};
 use recorder_core::session::{Session, State, Store, Summary};
@@ -107,7 +107,7 @@ fn run(command: &[OsString]) -> anyhow::Result<ExitCode> {
     // repeat. So report a failure here, but do not return it.
     if let Err(error) = conclude(&mut io::stderr(), &mut session, ROWS_AFTER_RUN) {
         eprintln!("recorder: {error:#}");
-        eprintln!("recorder: see `recorder review {id}`. Your files have not changed.");
+        eprintln!("recorder: see `recorder review {id}`.");
     }
     Ok(ExitCode::from(exit_code))
 }
@@ -135,17 +135,65 @@ fn conclude(out: &mut impl Write, session: &mut Session, limit: usize) -> anyhow
         // The user can still discard them.
         Err(error) => writeln!(out, "The changes could not be listed: {error:#}")?,
     }
-    writeln!(out, "Your files have not changed. Keep is not built yet.")?;
-    out.flush()?;
-    let interactive = io::stdin().is_terminal() && io::stderr().is_terminal();
-    if interactive && decide::ask(&mut io::stdin().lock(), &mut io::stderr())? == Choice::Discard {
-        session.discard()?;
-        writeln!(out, "Discarded the changes of session {id}.")?;
-    } else {
-        writeln!(
+    writeln!(out, "Your files have not changed.")?;
+    let project = short_path(Path::new(&session.meta().project.0), std::env::home_dir());
+    let question = format!(
+        "Type \"keep\" to write the changes to {project}, \"discard\" to delete them for good, or \
+         press Enter to decide later"
+    );
+    match ask(out, &question, &["keep", "discard"])? {
+        Some("keep") => keep(out, session, &project)?,
+        Some(_) => {
+            session.discard()?;
+            writeln!(out, "Discarded the changes of session {id}.")?;
+        }
+        None => writeln!(
             out,
             "Session {id} is pending. Decide later with `recorder review {id}`."
-        )?;
+        )?,
+    }
+    out.flush()?;
+    Ok(())
+}
+
+/// Asks, if there is a user to ask.
+fn ask(
+    out: &mut impl Write,
+    question: &str,
+    words: &[&'static str],
+) -> io::Result<Option<&'static str>> {
+    // What the question is about has to be on the screen first.
+    out.flush()?;
+    if io::stdin().is_terminal() && io::stderr().is_terminal() {
+        decide::ask(&mut io::stdin().lock(), &mut io::stderr(), question, words)
+    } else {
+        Ok(None)
+    }
+}
+
+fn keep(out: &mut impl Write, session: &mut Session, project: &str) -> anyhow::Result<()> {
+    let mut outcome = session.keep(false)?;
+    if let Outcome::Conflicts(conflicts) = &outcome {
+        report::conflicts(out, conflicts)?;
+        if conflicts.iter().all(|c| c.reason.can_be_confirmed()) {
+            let question =
+                "Type \"keep\" to keep these changes anyway, or press Enter to decide later";
+            if ask(out, question, &["keep"])?.is_some() {
+                outcome = session.keep(true)?;
+                if let Outcome::Conflicts(conflicts) = &outcome {
+                    report::conflicts(out, conflicts)?;
+                }
+            }
+        }
+    }
+    let id = &session.meta().id;
+    match outcome {
+        Outcome::Kept(kept) => report::kept(out, id, project, &kept)?,
+        Outcome::Conflicts(_) => writeln!(
+            out,
+            "Session {id} is pending, and nothing was kept. Your files are as they were. Decide \
+             later with `recorder review {id}`."
+        )?,
     }
     out.flush()?;
     Ok(())
@@ -161,7 +209,7 @@ fn review(id: Option<String>) -> anyhow::Result<()> {
                 .list()?
                 .into_iter()
                 .flatten()
-                .find(|session| session.state() == State::Pending);
+                .find(|session| matches!(session.state(), State::Pending | State::Applying));
             match pending {
                 Some(session) => session.meta.id,
                 None => {
@@ -172,8 +220,9 @@ fn review(id: Option<String>) -> anyhow::Result<()> {
         }
     };
     let mut session = store.session(&id)?;
-    let meta = session.meta().clone();
+    let interrupted = session.meta().state;
     let mut out = BufWriter::new(io::stdout().lock());
+    let meta = session.meta().clone();
     let command: Vec<String> = meta
         .command
         .iter()
@@ -194,21 +243,46 @@ fn review(id: Option<String>) -> anyhow::Result<()> {
                 meta.state
             )?;
         }
-        State::Applying => {
-            report::print(&mut out, &session, usize::MAX)?;
-        }
-        State::Running => {
+        State::Running | State::Pending | State::Applying => {
             session.recover()?;
-            writeln!(
-                out,
-                "Its recorder was interrupted, so the agent may not have finished."
-            )?;
-            conclude(&mut out, &mut session, usize::MAX)?;
+            match (interrupted, session.meta().state) {
+                (State::Running, _) => writeln!(
+                    out,
+                    "Its recorder was interrupted, so the agent may not have finished."
+                )?,
+                (State::Applying, State::Pending) => writeln!(
+                    out,
+                    "Keep was interrupted, so your files were put back as they were."
+                )?,
+                _ => {}
+            }
+            if session.meta().state == State::Applying {
+                finish(&mut out, &mut session)?;
+            } else {
+                conclude(&mut out, &mut session, usize::MAX)?;
+            }
         }
-        State::Pending => conclude(&mut out, &mut session, usize::MAX)?,
     }
     out.flush()?;
     Ok(())
+}
+
+/// Lets the user finish a keep that was interrupted halfway.
+fn finish(out: &mut impl Write, session: &mut Session) -> anyhow::Result<()> {
+    let id = session.meta().id.clone();
+    let project = short_path(Path::new(&session.meta().project.0), std::env::home_dir());
+    writeln!(
+        out,
+        "Keep was interrupted, so {project} has only part of the changes. The old versions are \
+         safe. Do not work there before you finish."
+    )?;
+    let question = "Type \"keep\" to finish, or press Enter to leave it for now";
+    if ask(out, question, &["keep"])?.is_some() {
+        keep(out, session, &project)
+    } else {
+        writeln!(out, "Finish it with `recorder review {id}`.")?;
+        Ok(())
+    }
 }
 
 fn describe(warning: &Warning) -> String {

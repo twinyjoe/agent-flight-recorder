@@ -1,16 +1,18 @@
 //! The plain-text change list.
 
 use std::io::{self, Write};
+use std::path::Path;
 
 use recorder_core::changes::{self, Change, Kind, Node};
 use recorder_core::display;
+use recorder_core::keep::{Conflict, Kept, Reason};
 use recorder_core::session::Session;
 use recorder_core::summary::{Group, Row, rows};
 
 /// Prints what the session changed, at most `limit` rows of it. Returns whether
 /// anything did.
 pub fn print(out: &mut impl Write, session: &Session, limit: usize) -> anyhow::Result<bool> {
-    let project = std::path::Path::new(&session.meta().project.0);
+    let project = Path::new(&session.meta().project.0);
     let list = changes::read(project, &session.upper())?;
     let rows = rows(&list, project, &session.upper(), &session.scratch());
     let files = list.changes.iter().map(|change| change.files).sum();
@@ -38,6 +40,62 @@ pub fn print(out: &mut impl Write, session: &Session, limit: usize) -> anyhow::R
         )?;
     }
     Ok(!list.is_empty())
+}
+
+/// Lists why a session cannot be kept as it is.
+pub fn conflicts(out: &mut impl Write, conflicts: &[Conflict]) -> io::Result<()> {
+    let show = |out: &mut dyn Write, title: &str, reason| {
+        let mut paths = conflicts.iter().filter(|c| c.reason == reason).peekable();
+        if paths.peek().is_some() {
+            writeln!(out, "{title}")?;
+        }
+        paths.try_for_each(|conflict| writeln!(out, "  {}", name(&conflict.path)))
+    };
+    show(
+        out,
+        "These also changed outside the session. To keep the session, first move your version \
+         somewhere else:",
+        Reason::Changed,
+    )?;
+    show(
+        out,
+        "The agent worked on these, but they are no longer in your project. You may have deleted \
+         them:",
+        Reason::Missing,
+    )?;
+    show(
+        out,
+        "The agent changed the mode of these folders, and something else in them changed too:",
+        Reason::FolderMode,
+    )
+}
+
+pub fn kept(out: &mut impl Write, id: &str, project: &str, kept: &Kept) -> io::Result<()> {
+    writeln!(out, "Kept the changes of session {id} in {project}.")?;
+    for path in &kept.special {
+        let path = name(path);
+        writeln!(out, "Not kept: {path}, a pipe, socket or device.")?;
+    }
+    for path in &kept.attributes {
+        let path = name(path);
+        writeln!(out, "Kept without its extended attributes: {path}")?;
+    }
+    if let Some(error) = &kept.leftover {
+        writeln!(
+            out,
+            "Old versions are still in {project}/.recorder-{id}: {error}. The next `recorder run` \
+             or `recorder review` tries again."
+        )?;
+    }
+    Ok(())
+}
+
+fn name(path: &Path) -> String {
+    if path.as_os_str().is_empty() {
+        "the project folder itself".into()
+    } else {
+        display::path(path)
+    }
 }
 
 fn describe(row: &Row) -> String {

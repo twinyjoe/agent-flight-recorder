@@ -1,13 +1,17 @@
 //! Runs the real program with its state, home and project in a new temporary
 //! directory.
-#![allow(clippy::unwrap_used, dead_code)]
+#![allow(clippy::panic, clippy::unwrap_used, dead_code)]
 
 use std::collections::BTreeMap;
-use std::fs;
+use std::fs::{self, File};
+use std::io::{Read, Write};
 use std::os::unix::fs::{MetadataExt, PermissionsExt};
 use std::path::{Path, PathBuf};
-use std::process::{Command, Output};
+use std::process::{Child, Command, Output, Stdio};
+use std::sync::mpsc::{Receiver, channel};
+use std::time::Duration;
 
+use nix::pty::openpty;
 use recorder_core::session::{Meta, Store};
 
 pub struct Sandbox {
@@ -61,6 +65,77 @@ impl Sandbox {
     pub fn upper(&self) -> PathBuf {
         let id = self.sessions()[0].id.clone();
         self.store().path().join(id).join("upper")
+    }
+}
+
+/// The end of every question.
+pub const QUESTION: &str = "press Enter to ";
+
+/// The recorder in a terminal of its own.
+pub struct Terminal {
+    pub child: Child,
+    pub keyboard: File,
+    screen: Receiver<Vec<u8>>,
+    pub seen: String,
+}
+
+impl Terminal {
+    pub fn start(sandbox: &Sandbox, args: &[&str]) -> Self {
+        let pty = openpty(None, None).unwrap();
+        let end = || Stdio::from(pty.slave.try_clone().unwrap());
+        let mut command = sandbox.recorder(args);
+        let child = command
+            .stdin(end())
+            .stdout(end())
+            .stderr(end())
+            .spawn()
+            .unwrap();
+        let mut output = File::from(pty.master.try_clone().unwrap());
+        let (sender, screen) = channel();
+        std::thread::spawn(move || {
+            let mut block = [0; 4096];
+            // Fails once the last user of the terminal is gone.
+            while let Ok(length @ 1..) = output.read(&mut block) {
+                if sender.send(block[..length].to_vec()).is_err() {
+                    break;
+                }
+            }
+        });
+        Self {
+            child,
+            keyboard: pty.master.into(),
+            screen,
+            seen: String::new(),
+        }
+    }
+
+    pub fn wait_for(&mut self, expected: &str) {
+        while !self.seen.contains(expected) {
+            match self.screen.recv_timeout(Duration::from_secs(20)) {
+                Ok(block) => self.seen.push_str(&String::from_utf8_lossy(&block)),
+                Err(_) => panic!("no {expected:?} in {:?}", self.seen),
+            }
+        }
+    }
+
+    pub fn answer(&mut self, line: &str) {
+        self.wait_for(QUESTION);
+        self.seen.clear();
+        self.keyboard.write_all(line.as_bytes()).unwrap();
+    }
+
+    /// Waits for the end, and returns what the screen showed since the last
+    /// answer.
+    pub fn finish(&mut self) -> String {
+        self.child.wait().unwrap();
+        while let Ok(block) = self.screen.recv_timeout(Duration::from_millis(100)) {
+            self.seen.push_str(&String::from_utf8_lossy(&block));
+        }
+        std::mem::take(&mut self.seen)
+    }
+
+    pub fn exit_code(&mut self) -> Option<i32> {
+        self.child.wait().unwrap().code()
     }
 }
 

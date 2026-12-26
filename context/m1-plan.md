@@ -30,10 +30,12 @@ One commit or more per step. I stop for Joe's reply after each one.
 2. **`recorder run`.** *Done.* System check, overlay, terminal and signals, waiting for the process tree, the agent's exit status. Every session ends as pending.
 3. **Change list.** *Done.* Reads the upper directory into added, modified and deleted entries. Printed by `run` and `review`, not by `list`, which would have to read every session, with control characters escaped and Git-ignored folders shown as one row.
 4. **Discard.** *Done.* The user types `discard`. Deletes only inside the session directory, by directory handle.
-5. **Keep.** Conflict check, journal, apply, resume. The largest step, and the only code that writes to a project.
+5. **Keep.** *Done.* Conflict check, journal, apply, resume. The largest step, and the only code that writes to a project.
 6. **Recovery and a real session.** Crash cases, then Joe runs Claude Code through `recorder` on a temporary project before using it on a real one.
 
 ## How keep works
+
+*Built differently in step 3 to 5 below: all new versions are staged in one folder in the project and flushed together, old versions are put aside there, and a failed keep is undone. `architecture.md` describes it.*
 
 1. **Check for conflicts** and stop if there are any. Nothing has been written yet, and the session stays pending.
 2. **Write the full plan** to `journal.jsonl` and flush it to disk. The state becomes `applying`.

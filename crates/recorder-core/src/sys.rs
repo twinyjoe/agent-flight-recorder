@@ -134,3 +134,25 @@ pub(crate) fn attribute(path: &Path, name: &CStr) -> io::Result<Option<Vec<u8>>>
         },
     }
 }
+
+/// The names of an entry's extended attributes, without following a link. Unlike
+/// the values, they can be read without read access to the entry.
+pub(crate) fn attribute_names(path: &Path) -> io::Result<Vec<Vec<u8>>> {
+    let path = CString::new(path.as_os_str().as_bytes())?;
+    // The kernel's limit for all names together.
+    let mut names = vec![0; 65536];
+    // SAFETY: the path ends in NUL, and the length is that of the buffer.
+    let length = unsafe { libc::llistxattr(path.as_ptr(), names.as_mut_ptr().cast(), names.len()) };
+    let Ok(length) = usize::try_from(length) else {
+        return match io::Error::last_os_error() {
+            e if e.raw_os_error() == Some(libc::EOPNOTSUPP) => Ok(Vec::new()),
+            e => Err(e),
+        };
+    };
+    names.truncate(length);
+    let names = names.split(|byte: &u8| *byte == 0);
+    Ok(names
+        .filter(|name| !name.is_empty())
+        .map(<[u8]>::to_vec)
+        .collect())
+}

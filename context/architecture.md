@@ -79,16 +79,33 @@ A rename shows up as a delete plus a create. With `redirect_dir` off, renaming a
 
 ### Keep
 
-1. Check for conflicts. The kernel does not allow changes to the lower directory while it is mounted, yet the user can still edit their files. Stop and show conflicts; never overwrite silently. "Changed" means a project-side `ctime` later than the session start, which is read from a file written at the start.
-   - Edited or replaced: conflict if the project's version changed.
-   - Created: conflict if the name now exists in the project.
-   - Deleted: conflict if the project's version, or anything under a deleted directory, changed. Already gone is not a conflict.
-   - Marked `user.overlay.origin` but missing in the project: conflict if the parent directory changed, because the user may have deleted the file.
-2. Write a plan to the session's journal before touching the project.
-3. Apply each file through a temporary file in the target directory, then `rename`. Apply deletions last.
-4. Mark each step done in the journal, so an interrupted keep can resume.
+Only `keep.rs` and its helpers `stage.rs` and `tree.rs` write to a project.
 
-Never follow symlinks while applying. Resolve paths relative to a project directory handle (`openat2` with `RESOLVE_BENEATH`), because the agent controls the names and links in `upperdir`.
+1. **Plan and check.** The change list becomes steps: create, replace, delete, and change a folder's mode. A new folder is one step. Nothing is written if there is a conflict, or if something could not be read.
+2. **Journal.** All steps go to `journal.jsonl`, flushed. The state becomes `applying`.
+3. **Stage.** New versions are copied to `.recorder-<id>/` in the project, which is on the right filesystem for moving them. One `syncfs` flushes them together, then the journal says `staged`, with their inode numbers.
+4. **Move.** New entries move to a free name, replaced ones are swapped with the old version, and deleted ones move to the staging directory. Each old version is checked right before and right after its move, and moved back if the user changed it.
+5. **Finish.** Flush, state `kept`, and only then delete the old versions.
+
+If a step fails or meets a conflict, the steps are undone in reverse order and the session is pending again. The journal then notes the new change times, so that moved entries do not look changed by the user at the next try.
+
+The journal does not say which steps are done. That follows from the inode numbers in the staging directory, so it is also right after a power loss. A keep interrupted before `staged`, or while undoing, is put back by the next `recorder review`. After that, the review offers to finish it, and `recorder run` refuses to start in that project.
+
+**Conflicts.** "Changed" means a project-side `ctime` later than the session start, which is read from a file written at the start.
+
+| Agent's change | Conflict when |
+|---|---|
+| Edited or replaced | The project's version changed, or anything under a replaced folder |
+| Created | Something with that name exists now and changed after the start |
+| Deleted | The project's version, or anything under a deleted folder, changed. Already gone is not a conflict |
+| Edited, but missing in the project (marked `user.overlay.origin`) | Its folder changed too: the user may have deleted it. **Asks** |
+| Folder mode | The folder changed, which may only mean a new file in it. **Asks** |
+
+**Never lost:** if the user edits a file that a keep has already placed, and the keep then has to be undone, it stops and names both versions.
+
+**Kept:** content, modes, modification times of files and new folders, symlinks, empty folders, hard links between new files. **Not kept,** and named: pipes, sockets, devices and extended attributes. If a pipe replaced a file, the file stays.
+
+**Paths** are resolved with `openat2` from a handle on the project (`RESOLVE_BENEATH`, `RESOLVE_NO_SYMLINKS`, `RESOLVE_NO_XDEV`), because the agent controls the names and links in `upperdir`, and the user may have replaced a folder with a link.
 
 ### Discard
 
@@ -170,7 +187,7 @@ journal.jsonl   progress of a keep
 
 A session ID is four hexadecimal digits. A session is prepared under a hidden name and renamed when complete, so others never see it half finished. `meta.json` is replaced in one step and flushed, so a crash leaves the old or the new version. A path or argument that is not UTF-8 is stored as `{"bytes": [...]}`.
 
-Session states: `running`, `pending` (awaiting a choice), `applying`, `kept`, `discarded`. A `running` session with no live process is treated as `pending`.
+Session states: `running`, `pending` (awaiting a choice), `applying`, `kept`, `discarded`. A `running` session with no live process is treated as `pending`. An `applying` session goes back to `pending` when its keep is undone.
 
 JSON Lines rather than SQLite, because it survives a crash with at most one broken line and can be read with ordinary tools. Command arguments can contain secrets, so logs stay local and private to the user.
 

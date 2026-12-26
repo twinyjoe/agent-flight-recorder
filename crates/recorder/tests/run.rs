@@ -56,8 +56,7 @@ fn changes_are_captured_and_the_project_is_untouched() {
     let id = &sessions[0].id;
     let start = format!("recorder: recording session {id} in ~/code/shop. Your files change only");
     assert!(messages.starts_with(&start), "{messages}");
-    let end =
-        format!("Your files have not changed. Keep is not built yet.\nSession {id} is pending.");
+    let end = format!("Your files have not changed.\nSession {id} is pending.");
     assert!(messages.contains(&end), "{messages}");
     let list = format!("session {id} has ended. 2 files changed:\n  A new.txt\n  M old.txt\n");
     assert!(messages.contains(&list), "{messages}");

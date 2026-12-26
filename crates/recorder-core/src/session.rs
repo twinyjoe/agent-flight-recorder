@@ -14,6 +14,8 @@ use nix::unistd::Pid;
 use serde::{Deserialize, Serialize};
 
 use crate::error::IoContext;
+use crate::journal::JOURNAL;
+use crate::keep::{self, Outcome};
 use crate::{Error, RawText, Result, remove, run};
 
 pub const FORMAT_VERSION: u32 = 1;
@@ -25,7 +27,7 @@ const UPPER: &str = "upper";
 const WORK: &str = "work";
 const SCRATCH: &str = "scratch";
 /// Everything that a finished session no longer needs.
-const DATA: [&str; 3] = [UPPER, WORK, SCRATCH];
+const DATA: [&str; 4] = [UPPER, WORK, SCRATCH, JOURNAL];
 const ID_ATTEMPTS: u32 = 100;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -47,7 +49,7 @@ impl State {
             (self, next),
             (Self::Running, Self::Pending)
                 | (Self::Pending, Self::Applying | Self::Discarded)
-                | (Self::Applying, Self::Kept)
+                | (Self::Applying, Self::Kept | Self::Pending)
         )
     }
 }
@@ -239,7 +241,7 @@ impl Store {
             && let Ok(session) = self.session(id)
             && finished(&session.meta)
         {
-            remove::remove(&session.dir, &DATA)?;
+            session.remove_data()?;
         }
         Ok(())
     }
@@ -364,9 +366,14 @@ impl Session {
 
     /// Prepares a session whose recorder was killed for a decision. Fails while
     /// processes of the agent are left, because they can still change files.
+    ///
+    /// Afterwards the session is still `applying` if a keep has changed part of
+    /// the project. [`Self::keep`] finishes it.
     pub fn recover(&mut self) -> Result<()> {
-        if self.meta.state != State::Running {
-            return Ok(());
+        match self.meta.state {
+            State::Running => {}
+            State::Applying => return keep::recover(self),
+            _ => return Ok(()),
         }
         match run::processes_in(&self.meta.id) {
             0 => self.set_state(State::Pending),
@@ -383,6 +390,21 @@ impl Session {
     /// what is left of the changes, and [`Store::clean_up`] removes it later.
     pub fn discard(&mut self) -> Result<()> {
         self.set_state(State::Discarded)?;
+        self.remove_data()
+    }
+
+    /// Writes the changes to the project, or finishes a keep that was
+    /// interrupted. See [`keep::Reason::can_be_confirmed`] for `confirmed`.
+    pub fn keep(&mut self, confirmed: bool) -> Result<Outcome> {
+        keep::keep(self, confirmed)
+    }
+
+    /// Deletes what a finished session no longer needs. The journal goes last,
+    /// because it is the sign that old versions may be left in the project.
+    pub(crate) fn remove_data(&self) -> Result<()> {
+        if self.meta.state == State::Kept {
+            keep::remove_stage(&self.meta.id, Path::new(&self.meta.project.0))?;
+        }
         remove::remove(&self.dir, &DATA)
     }
 
@@ -699,6 +721,8 @@ mod tests {
             (Running, Pending),
             (Pending, Applying),
             (Pending, Discarded),
+            // A keep that was undone.
+            (Applying, Pending),
             (Applying, Kept),
         ];
         assert_eq!(allowed, expected);

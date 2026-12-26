@@ -50,6 +50,18 @@ pub(crate) fn remove(parent: &Path, names: &[&str]) -> Result<()> {
     run().context("delete the captured changes in", parent)
 }
 
+/// Removes the directory `name` in `parent`, with everything in it.
+pub(crate) fn remove_directory(parent: &OwnedFd, name: &CStr) -> io::Result<()> {
+    make_accessible(parent.as_fd(), name)?;
+    let mut trash = Trash {
+        directory: open_directory(parent, name)?,
+        next: 0,
+    };
+    trash.empty()?;
+    unlinkat(parent, name, UnlinkatFlags::RemoveDir)?;
+    Ok(())
+}
+
 /// Whether [`remove`] still has something to do.
 pub(crate) fn is_needed(parent: &Path, names: &[&str]) -> bool {
     names
@@ -119,7 +131,7 @@ impl Trash {
 }
 
 /// Opens a directory, and fails for a link to one.
-fn open_directory(at: impl AsFd, name: &CStr) -> nix::Result<OwnedFd> {
+pub(crate) fn open_directory(at: impl AsFd, name: &CStr) -> nix::Result<OwnedFd> {
     let flags = OFlag::O_RDONLY | OFlag::O_DIRECTORY | OFlag::O_NOFOLLOW | OFlag::O_CLOEXEC;
     openat(at, name, flags, Mode::empty())
 }
@@ -142,7 +154,7 @@ fn make_accessible(at: impl AsFd, name: &CStr) -> nix::Result<()> {
     Ok(())
 }
 
-fn names(directory: &OwnedFd) -> nix::Result<Vec<CString>> {
+pub(crate) fn names(directory: &OwnedFd) -> nix::Result<Vec<CString>> {
     // A second handle, because reading moves the position in the first.
     let mut names = Vec::new();
     for entry in Dir::from_fd(open_directory(directory, c".")?)?.iter() {
@@ -154,7 +166,7 @@ fn names(directory: &OwnedFd) -> nix::Result<Vec<CString>> {
     Ok(names)
 }
 
-fn c_string(name: &OsStr) -> io::Result<CString> {
+pub(crate) fn c_string(name: &OsStr) -> io::Result<CString> {
     Ok(CString::new(name.as_bytes())?)
 }
 
