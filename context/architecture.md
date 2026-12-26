@@ -45,6 +45,15 @@ The system check in step 1 tries an unprivileged user namespace with a small tes
 - **For discard:** the kernel leaves `work/work` with mode 000, so Rust's `remove_dir_all` fails until its mode is changed.
 - **For M1:** the spike rejects paths containing `,`, `:` or `\`, because they separate mount options and layers. The real tool must handle them.
 
+### M0 Claude Code in the overlay
+
+Joe ran a real Claude Code 2.1.358 session through the spike on 2026-12-26, on a temporary Git project.
+
+- It ran tests, edited, deleted and created files, made a script executable, renamed a folder, committed on a new branch, and was interrupted during `sleep 60`.
+- Afterwards the real directory was identical to the snapshot taken before the session. The upper directory held every change, and the merged view passed the tests and `git fsck`.
+- `git mv docs guide` failed with `EXDEV`, as expected. Claude Code noticed the overlay, moved the files one by one and removed the old folder.
+- Not covered: Claude Code's own Edit and Write tools (it used shell commands for every change), suspending with Ctrl-Z, its Bash sandbox, and long sessions.
+
 ### Reading the change list
 
 | In `upperdir` | Meaning |
