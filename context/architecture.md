@@ -68,7 +68,7 @@ Joe ran a real Claude Code 2.1.358 session through the spike on 2026-12-26, on a
 | Regular file or symlink, path absent in the project | Created |
 | Regular file or symlink, path present | Modified, or only metadata changed: compare content and mode |
 | Character device 0/0 | Deleted |
-| Directory with xattr `user.overlay.opaque=y` | Replaced: everything the project had under it is deleted, then the contents apply |
+| Directory with xattr `user.overlay.opaque=y` | Replaced: everything the project had under it is deleted, then the contents apply. Directories inside it carry no mark of their own, but hide the project's contents too |
 | Other directory | Merge: recurse, and compare mode |
 
 A file that was only touched, with the same content and mode, is not a change. Links are never followed, on either side. A directory that the agent made unreadable is reported as such.

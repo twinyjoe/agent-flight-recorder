@@ -117,6 +117,27 @@ fn every_kind_of_change_is_listed() {
 }
 
 #[test]
+fn everything_in_a_recreated_folder_is_compared() {
+    let sandbox = Sandbox::new("recreated");
+    write(
+        &sandbox,
+        &["r/top", "r/sub/gone", "r/sub/same", "s/t/u/gone"],
+    );
+    let list = changes(
+        &sandbox,
+        "rm -r r s; mkdir -p r/sub s/t; echo r/sub/same > r/sub/same; echo x > r/sub/new",
+    );
+    let expected = [
+        "4 files changed:",
+        "  D r/sub/gone",
+        "  A r/sub/new",
+        "  D r/top",
+        "  D s/t/u/ (1 file)",
+    ];
+    assert_eq!(list, expected);
+}
+
+#[test]
 fn a_file_can_become_a_folder_and_the_reverse() {
     let sandbox = Sandbox::new("types");
     write(&sandbox, &["file", "folder/a", "folder/b"]);

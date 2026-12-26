@@ -69,7 +69,7 @@ pub fn read(project: &Path, upper: &Path) -> Result<ChangeList> {
     };
     let old = fs::symlink_metadata(project).context("read", project)?;
     let new = fs::symlink_metadata(upper).context("read", upper)?;
-    reader.directory(Path::new(""), &new, Some(&old))?;
+    reader.directory(Path::new(""), &new, Some(&old), false)?;
     let ChangeList {
         changes,
         unreadable,
@@ -88,7 +88,14 @@ struct Reader<'a> {
 impl Reader<'_> {
     /// `old` is the project's entry with the same path. It is only passed when
     /// every directory above it is a real one, so no link is ever followed.
-    fn entry(&mut self, path: &Path, new: &Metadata, old: Option<&Metadata>) -> Result<()> {
+    /// `replaced` says that a directory above it hides what the project has there.
+    fn entry(
+        &mut self,
+        path: &Path,
+        new: &Metadata,
+        old: Option<&Metadata>,
+        replaced: bool,
+    ) -> Result<()> {
         let kind = new.file_type();
         if kind.is_char_device() && new.rdev() == 0 {
             // The overlay's mark for a deleted name.
@@ -98,7 +105,7 @@ impl Reader<'_> {
             return Ok(());
         }
         if kind.is_dir() {
-            return self.directory(path, new, old);
+            return self.directory(path, new, old, replaced);
         }
         match old {
             Some(old) if self.is_same(path, new, old)? => Ok(()),
@@ -106,7 +113,13 @@ impl Reader<'_> {
         }
     }
 
-    fn directory(&mut self, path: &Path, new: &Metadata, old: Option<&Metadata>) -> Result<()> {
+    fn directory(
+        &mut self,
+        path: &Path,
+        new: &Metadata,
+        old: Option<&Metadata>,
+        replaced: bool,
+    ) -> Result<()> {
         let merges = old.filter(|old| old.is_dir());
         if merges.is_none_or(|old| mode(old) != mode(new)) {
             self.present(path, new, old, 0)?;
@@ -114,6 +127,8 @@ impl Reader<'_> {
         let Some(names) = self.names(self.upper, path)? else {
             return Ok(());
         };
+        // Only the topmost replaced directory carries the overlay's mark.
+        let replaced = replaced || is_opaque(&self.upper.join(path))?;
         for name in &names {
             let path = path.join(name);
             let new = match metadata(&self.upper.join(&path)) {
@@ -131,11 +146,10 @@ impl Reader<'_> {
                 None => None,
             };
             if let Some(new) = new {
-                self.entry(&path, &new, old.as_ref())?;
+                self.entry(&path, &new, old.as_ref(), replaced)?;
             }
         }
-        // An opaque directory hides everything the project has in it.
-        if merges.is_some() && is_opaque(&self.upper.join(path))? {
+        if merges.is_some() && replaced {
             let names: HashSet<OsString> = names.into_iter().collect();
             for name in self.names(self.project, path)?.unwrap_or_default() {
                 let path = path.join(&name);
