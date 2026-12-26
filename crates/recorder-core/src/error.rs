@@ -35,8 +35,12 @@ pub enum Error {
     NotFound(String),
     #[error("session {0} is in use by another recorder")]
     InUse(String),
-    #[error("session {id} still has {count} running processes; end them first")]
-    StillRunning { id: String, count: usize },
+    #[error(
+        "session {id} still has {} running processes; end them first: PID {}",
+        .processes.len(),
+        .processes.iter().map(i32::to_string).collect::<Vec<_>>().join(", ")
+    )]
+    StillRunning { id: String, processes: Vec<i32> },
     #[error(
         "{} could not be read, so keep cannot know everything that changed; nothing was kept, \
          and your files have not changed",

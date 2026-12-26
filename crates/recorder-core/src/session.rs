@@ -10,7 +10,7 @@ use std::time::{Duration, SystemTime};
 
 use nix::errno::Errno;
 use nix::sys::signal::kill;
-use nix::unistd::Pid;
+use nix::unistd::{Pid, syncfs};
 use serde::{Deserialize, Serialize};
 
 use crate::error::IoContext;
@@ -119,6 +119,22 @@ pub struct Meta {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub exit_code: Option<u8>,
     pub state: State,
+}
+
+impl Meta {
+    /// Whether the computer restarted before the end of the session was saved.
+    /// What the agent wrote last may then be missing or empty.
+    pub fn was_cut_off_by_restart(&self) -> bool {
+        let boot = fs::read_to_string("/proc/stat").unwrap_or_default();
+        self.ended_at.is_none()
+            && boot_time(&boot).is_some_and(|boot| self.started_at.seconds < boot)
+    }
+}
+
+/// Finds the start of the system in the content of `/proc/stat`.
+fn boot_time(stat: &str) -> Option<i64> {
+    let line = stat.lines().find_map(|line| line.strip_prefix("btime "))?;
+    line.trim().parse().ok()
 }
 
 /// The directory that holds all sessions.
@@ -359,9 +375,31 @@ impl Session {
 
     /// Records the end of the agent. The session now waits for a decision.
     pub(crate) fn finish(&mut self, exit_code: u8) -> Result<()> {
+        self.flush()?;
         self.meta.ended_at = Some(Timestamp::now());
         self.meta.exit_code = Some(exit_code);
-        self.set_state(State::Pending)
+        self.await_decision()
+    }
+
+    /// Makes the session pending. On a full disk only in memory: the user must
+    /// still be able to discard it, and `running` without a recorder means the
+    /// same to the next one.
+    fn await_decision(&mut self) -> Result<()> {
+        match self.set_state(State::Pending) {
+            Err(error) if is_disk_full(&error) => {
+                self.meta.state = State::Pending;
+                Ok(())
+            }
+            result => result,
+        }
+    }
+
+    /// Writes the captured files to disk. Without this, a power loss could leave
+    /// a session that looks complete with files that are empty.
+    fn flush(&self) -> Result<()> {
+        File::open(&self.dir)
+            .and_then(|dir| Ok(syncfs(dir)?))
+            .context("flush", &self.dir)
     }
 
     /// Prepares a session whose recorder was killed for a decision. Fails while
@@ -376,10 +414,13 @@ impl Session {
             _ => return Ok(()),
         }
         match run::processes_in(&self.meta.id) {
-            0 => self.set_state(State::Pending),
-            count => Err(Error::StillRunning {
+            running if running.is_empty() => {
+                self.flush()?;
+                self.await_decision()
+            }
+            processes => Err(Error::StillRunning {
                 id: self.meta.id.clone(),
-                count,
+                processes,
             }),
         }
     }
@@ -389,8 +430,17 @@ impl Session {
     /// The state changes first. If the removal is interrupted, nobody can keep
     /// what is left of the changes, and [`Store::clean_up`] removes it later.
     pub fn discard(&mut self) -> Result<()> {
-        self.set_state(State::Discarded)?;
-        self.remove_data()
+        match self.set_state(State::Discarded) {
+            Err(error) if is_disk_full(&error) => {
+                // Space comes first then. This is safe too: the changes are
+                // moved away in one step, so half of them can never be kept.
+                // A new directory may not fit, but the overlay's own one does.
+                let _ = fs::rename(self.work(), self.dir.join(remove::TRASH_NAME));
+                self.remove_data()?;
+                self.set_state(State::Discarded)
+            }
+            result => result.and_then(|()| self.remove_data()),
+        }
     }
 
     /// Writes the changes to the project, or finishes a keep that was
@@ -438,6 +488,11 @@ fn is_abandoned(name: &str) -> bool {
         .filter(|(id, _)| is_id(OsStr::new(id)))
         .and_then(|(_, pid)| pid.parse().ok())
         .is_some_and(|pid| kill(Pid::from_raw(pid), None) == Err(Errno::ESRCH))
+}
+
+fn is_disk_full(error: &Error) -> bool {
+    matches!(error, Error::Io { source, .. }
+        if matches!(source.kind(), io::ErrorKind::StorageFull | io::ErrorKind::QuotaExceeded))
 }
 
 fn is_taken(error: &io::Error) -> bool {
@@ -706,6 +761,22 @@ mod tests {
         assert_eq!(shown(), State::Running);
         drop(session);
         assert_eq!(shown(), State::Pending);
+    }
+
+    #[test]
+    fn a_restart_during_a_session_is_noticed() {
+        assert_eq!(
+            boot_time("cpu 1 2\nbtime 1798290000\nprocesses 5\n"),
+            Some(1_798_290_000)
+        );
+        assert_eq!(boot_time(""), None);
+        let test = TestStore::new();
+        let mut meta = test.create().meta().clone();
+        assert!(!meta.was_cut_off_by_restart());
+        meta.started_at.seconds = 1;
+        assert!(meta.was_cut_off_by_restart());
+        meta.ended_at = Some(Timestamp::now());
+        assert!(!meta.was_cut_off_by_restart());
     }
 
     #[test]

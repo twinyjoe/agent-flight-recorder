@@ -31,7 +31,7 @@ One commit or more per step. I stop for Joe's reply after each one.
 3. **Change list.** *Done.* Reads the upper directory into added, modified and deleted entries. Printed by `run` and `review`, not by `list`, which would have to read every session, with control characters escaped and Git-ignored folders shown as one row.
 4. **Discard.** *Done.* The user types `discard`. Deletes only inside the session directory, by directory handle.
 5. **Keep.** *Done.* Conflict check, journal, apply, resume. The largest step, and the only code that writes to a project.
-6. **Recovery and a real session.** Crash cases, then Joe runs Claude Code through `recorder` on a temporary project before using it on a real one.
+6. **Recovery and a real session.** *Crash cases done.* Crash cases, then Joe runs Claude Code through `recorder` on a temporary project before using it on a real one.
 
 ## How keep works
 

@@ -5,13 +5,14 @@
 use std::collections::BTreeMap;
 use std::fs::{self, File};
 use std::io::{Read, Write};
-use std::os::unix::fs::{MetadataExt, PermissionsExt};
+use std::os::unix::fs::{MetadataExt, OpenOptionsExt, PermissionsExt};
 use std::path::{Path, PathBuf};
 use std::process::{Child, Command, Output, Stdio};
 use std::sync::mpsc::{Receiver, channel};
 use std::time::Duration;
 
-use nix::pty::openpty;
+use nix::fcntl::OFlag;
+use nix::pty::{grantpt, posix_openpt, ptsname_r, unlockpt};
 use recorder_core::session::{Meta, Store};
 
 pub struct Sandbox {
@@ -71,6 +72,22 @@ impl Sandbox {
 /// The end of every question.
 pub const QUESTION: &str = "press Enter to ";
 
+/// Opens both ends of a terminal. Unlike with `openpty`, no child process gets
+/// the first one, so closing it here closes the terminal.
+pub fn pseudo_terminal() -> (File, File) {
+    let flags = OFlag::O_RDWR | OFlag::O_NOCTTY | OFlag::O_CLOEXEC;
+    let master = posix_openpt(flags).unwrap();
+    grantpt(&master).unwrap();
+    unlockpt(&master).unwrap();
+    let slave = File::options()
+        .read(true)
+        .write(true)
+        .custom_flags(OFlag::O_NOCTTY.bits())
+        .open(ptsname_r(&master).unwrap())
+        .unwrap();
+    (File::from(std::os::fd::OwnedFd::from(master)), slave)
+}
+
 /// The recorder in a terminal of its own.
 pub struct Terminal {
     pub child: Child,
@@ -81,8 +98,8 @@ pub struct Terminal {
 
 impl Terminal {
     pub fn start(sandbox: &Sandbox, args: &[&str]) -> Self {
-        let pty = openpty(None, None).unwrap();
-        let end = || Stdio::from(pty.slave.try_clone().unwrap());
+        let (master, slave) = pseudo_terminal();
+        let end = || Stdio::from(slave.try_clone().unwrap());
         let mut command = sandbox.recorder(args);
         let child = command
             .stdin(end())
@@ -90,7 +107,7 @@ impl Terminal {
             .stderr(end())
             .spawn()
             .unwrap();
-        let mut output = File::from(pty.master.try_clone().unwrap());
+        let mut output = master.try_clone().unwrap();
         let (sender, screen) = channel();
         std::thread::spawn(move || {
             let mut block = [0; 4096];
@@ -103,7 +120,7 @@ impl Terminal {
         });
         Self {
             child,
-            keyboard: pty.master.into(),
+            keyboard: master,
             screen,
             seen: String::new(),
         }

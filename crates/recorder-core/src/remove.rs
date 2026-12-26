@@ -22,6 +22,7 @@ use nix::unistd::{UnlinkatFlags, unlinkat};
 use crate::Result;
 use crate::error::IoContext;
 
+pub(crate) const TRASH_NAME: &str = "trash";
 const TRASH: &CStr = c"trash";
 
 /// Removes `names` from the directory `parent`, with everything in them. Names
@@ -67,7 +68,7 @@ pub(crate) fn is_needed(parent: &Path, names: &[&str]) -> bool {
     names
         .iter()
         .copied()
-        .chain(TRASH.to_str())
+        .chain([TRASH_NAME])
         .any(|name| fs::symlink_metadata(parent.join(name)).is_ok())
 }
 

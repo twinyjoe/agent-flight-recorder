@@ -245,16 +245,23 @@ fn review(id: Option<String>) -> anyhow::Result<()> {
         }
         State::Running | State::Pending | State::Applying => {
             session.recover()?;
-            match (interrupted, session.meta().state) {
-                (State::Running, _) => writeln!(
+            if meta.was_cut_off_by_restart() {
+                writeln!(
+                    out,
+                    "The computer restarted during this session. The agent may not have finished, \
+                     and files it wrote last may be empty. Check them before you keep anything."
+                )?;
+            } else if meta.ended_at.is_none() {
+                writeln!(
                     out,
                     "Its recorder was interrupted, so the agent may not have finished."
-                )?,
-                (State::Applying, State::Pending) => writeln!(
+                )?;
+            }
+            if interrupted == State::Applying && session.meta().state == State::Pending {
+                writeln!(
                     out,
                     "Keep was interrupted, so your files were put back as they were."
-                )?,
-                _ => {}
+                )?;
             }
             if session.meta().state == State::Applying {
                 finish(&mut out, &mut session)?;

@@ -30,7 +30,8 @@ Each one is small and throwaway. Its result goes into `architecture.md`.
 - [x] Change list from the upper directory
 - [x] Discard
 - [x] Keep, with conflict check and journal
-- [ ] Recover a session after a crash
+- [x] Recover a session after a crash
+- [ ] A real Claude Code session, discarded and kept, on a temporary project
 
 ## M2: command log
 
@@ -87,6 +88,7 @@ Joe confirmed the four main ones on 2026-12-26; they are under Decisions. These 
 
 ## Log
 
+- 2026-12-26: M1 step 6, first half: crash tests for whole sessions. They led to three changes: captured files are flushed before a session is pending, a restart during a session is pointed out, and a session that filled the disk can be discarded. The real session is still to do.
 - 2026-12-26: M1 step 5 done: keep. Changed from the plan: a keep that fails puts everything back, and a changed folder mode asks instead of blocking. Joe approved skipping pipes and sockets, and refusing when something cannot be read. Also fixed the change list, which missed deletions in recreated folders.
 - 2026-12-26: M1 step 4 done: discard, closing of empty sessions, and cleanup after an interrupted recorder. Joe approved closing empty sessions.
 - 2026-12-26: M1 step 3 done: the change list, `recorder review`, and one row for each Git-ignored folder.

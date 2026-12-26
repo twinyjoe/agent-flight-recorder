@@ -183,9 +183,9 @@ fn ignore_gone(result: nix::Result<()>) -> nix::Result<()> {
     }
 }
 
-/// Counts the processes that still use a session's overlay, for a session whose
+/// Finds the processes that still use a session's overlay, for a session whose
 /// recorder was killed.
-pub(crate) fn processes_in(id: &str) -> usize {
+pub(crate) fn processes_in(id: &str) -> Vec<i32> {
     let name = format!(" recorder-{id} ");
     fs::read_dir("/proc")
         .into_iter()
@@ -199,7 +199,8 @@ pub(crate) fn processes_in(id: &str) -> usize {
                     .any(|part| part == name.as_bytes())
             })
         })
-        .count()
+        .filter_map(|entry| entry.file_name().to_str()?.parse().ok())
+        .collect()
 }
 
 /// All living processes below this one.

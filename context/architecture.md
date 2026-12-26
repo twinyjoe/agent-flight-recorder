@@ -113,6 +113,7 @@ Delete the session's upper and work directories. The project is not touched. The
 
 - The state becomes `discarded` first, then the files go. A crash in between never leaves a partly deleted change set that could still be kept. The next `recorder run` or `review` deletes the rest.
 - Deletion works with directory handles and never follows links. Directories are first moved side by side into `trash` in the session directory, so depth does not matter. Directories without owner access are opened up first.
+- On a full disk the state cannot be written first. Then the changes are moved to `trash` in one step and deleted, and the state follows.
 - A session that changed nothing is discarded by itself.
 - A session whose recorder was killed becomes pending only when no process uses its overlay any more. `recorder` finds them by the mount name `recorder-<id>` in `/proc/<pid>/mountinfo`.
 
@@ -185,7 +186,7 @@ upper/  work/   overlay directories, removed after keep or discard
 journal.jsonl   progress of a keep
 ```
 
-A session ID is four hexadecimal digits. A session is prepared under a hidden name and renamed when complete, so others never see it half finished. `meta.json` is replaced in one step and flushed, so a crash leaves the old or the new version. A path or argument that is not UTF-8 is stored as `{"bytes": [...]}`.
+A session ID is four hexadecimal digits. A session is prepared under a hidden name and renamed when complete, so others never see it half finished. `meta.json` is replaced in one step and flushed, so a crash leaves the old or the new version. The captured files are flushed before a session becomes `pending`, because a power loss could otherwise leave empty files in a session that looks complete. If the computer restarted before that, `recorder review` says so. A path or argument that is not UTF-8 is stored as `{"bytes": [...]}`.
 
 Session states: `running`, `pending` (awaiting a choice), `applying`, `kept`, `discarded`. A `running` session with no live process is treated as `pending`. An `applying` session goes back to `pending` when its keep is undone.
 

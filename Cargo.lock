@@ -196,6 +196,7 @@ dependencies = [
  "clap",
  "nix",
  "recorder-core",
+ "serde_json",
 ]
 
 [[package]]
