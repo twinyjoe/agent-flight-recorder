@@ -55,4 +55,15 @@ cargo test --workspace
 
 ## Git
 
-Small commits, one purpose each, imperative subject line. `main` always builds. No licence is chosen yet; the Aya template licenses its eBPF code under GPL-2 or MIT, separately from the rest.
+Small commits, one purpose each, imperative subject line. `main` always builds.
+
+## Licences
+
+| Code | Licence | Files |
+|---|---|---|
+| Everything except the kernel-side eBPF code | `MIT OR Apache-2.0` | `LICENSE-MIT`, `LICENSE-APACHE` |
+| Kernel-side eBPF crates, now `spikes/exec/ebpf/` | `MIT OR GPL-2.0-only` | `LICENSE-MIT`, `LICENSE-GPL2` |
+
+- Set `license` in every `Cargo.toml`. `GPL-2.0-only` is the current SPDX name for `GPL-2.0`.
+- Every eBPF program declares `Dual MIT/GPL` in its `license` section. The kernel refuses some helpers to programs without a GPL-compatible licence.
+- Code shared by both sides, such as `spikes/exec/src/event.rs`, is used by the eBPF program under MIT.

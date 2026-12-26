@@ -2,6 +2,7 @@
 name = "overlay-spike"
 version = "0.0.0"
 edition = "2024"
+license = "MIT OR Apache-2.0"
 publish = false
 description = "Throwaway M0 experiment: run a command with overlayfs over a directory, without root"
 
