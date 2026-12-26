@@ -1,0 +1,8 @@
+# Rust build output, in the workspace and in each spike
+target/
+
+# Backup files left by rustfmt
+**/*.rs.bk
+
+# Debug symbols from MSVC builds
+*.pdb

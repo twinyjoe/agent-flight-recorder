@@ -1,0 +1,156 @@
+# Architecture
+
+**[A]** marks an assumption. "Tested" means we ran it on 2026-12-26 on kernel 6.18, ext4, as a non-root user.
+
+## Session flow
+
+```text
+recorder run claude
+  1. check the system (below), create session directory
+  2. start the eBPF helper, wait until it reports "attached"
+  3. fork the child
+       new user + mount namespace
+       mount overlayfs over the project path
+       (M4) apply Landlock
+       wait for "go"
+  4. register the child's PID with the helper, send "go"
+  5. child execs `claude` on the user's terminal
+  6. wait for the process tree to end
+  7. read the change list from the overlay's upper directory
+  8. review -> keep (apply) or discard (delete)
+```
+
+The child waits in step 3 so that no command runs before recording is active.
+
+The system check in step 1 tries an unprivileged user namespace with a small test overlay, and checks for BTF and the helper. A failure is reported with its fix before the agent starts, never halfway through.
+
+## File capture: overlayfs
+
+- `lowerdir` is the real project, `upperdir` collects changes, and the overlay is mounted **over the project path itself** inside a private mount namespace. The agent sees the usual path; nothing outside the namespace sees the mount.
+- No root needed. An unprivileged user and mount namespace plus the `userxattr` mount option works. Tested: creates, edits, deletes and directory replacement landed in `upperdir` and the real directory was unchanged.
+- `upperdir` and `workdir` must be on the same filesystem ([kernel docs](https://docs.kernel.org/filesystems/overlayfs.html)). They may be on a different one from the project. The upper filesystem cannot be NFS.
+- Leave `metacopy`, `redirect_dir` and `volatile` off. They complicate reading the upper directory or weaken crash recovery.
+
+### Reading the change list
+
+| In `upperdir` | Meaning |
+|---|---|
+| Regular file or symlink, path absent in the project | Created |
+| Regular file or symlink, path present | Modified, or only metadata changed: compare content and mode |
+| Character device 0/0 | Deleted |
+| Directory with xattr `user.overlay.opaque=y` | Replaced: everything the project had under it is deleted, then the contents apply |
+| Other directory | Merge: recurse, and compare mode |
+
+A rename shows up as a delete plus a create. With `redirect_dir` off, renaming a directory that exists in the project returns `EXDEV`; `mv` falls back to copying, but some programs will report an error.
+
+### Keep
+
+1. Check for conflicts. The kernel does not allow changes to the lower directory while it is mounted, yet the user can still edit their files. For each affected path, treat a project-side `ctime` later than the session start as a conflict, including on the parent directory for deleted or newly created names. Stop and show conflicts; never overwrite silently.
+2. Write a plan to the session's journal before touching the project.
+3. Apply each file through a temporary file in the target directory, then `rename`. Apply deletions last.
+4. Mark each step done in the journal, so an interrupted keep can resume.
+
+Never follow symlinks while applying. Resolve paths relative to a project directory handle (`openat2` with `RESOLVE_BENEATH`), because the agent controls the names and links in `upperdir`.
+
+### Discard
+
+Delete the session's upper and work directories. The project is not touched. The logs stay.
+
+## Command log: eBPF with Aya
+
+- Programs attach to process `fork`, `exec` and `exit`. A BPF map holds the tracked PIDs: the child is added first, `fork` adds descendants, `exit` removes them. No cgroup setup is needed.
+- `exec` records PID, parent PID, time, executable path and arguments; `exit` records status. Working directory is read at `exec`.
+- Events go through a ring buffer. The kernel side counts events it could not write, and the count is stored in the log. Long argument lists are truncated and flagged.
+- **[A]** Use BTF tracepoints, so the helper does not need access to tracefs. Requires a kernel built with BTF.
+
+### Privileges
+
+Loading these programs needs `CAP_BPF` and `CAP_PERFMON`; running the agent must not. So there are two binaries:
+
+- `recorder`: unprivileged. Does everything except eBPF.
+- `recorder-bpf`: a small helper with only those two file capabilities, set once at install with `setcap`. It takes a PID to track over a pipe and writes events back. It must verify that the PID belongs to the calling user, and it accepts no paths or programs from the caller.
+
+Install, once and after each helper update, because replacing the file clears its capabilities:
+
+```sh
+sudo install -o root -g root -m 0755 recorder-bpf /usr/local/libexec/recorder-bpf
+sudo setcap cap_bpf,cap_perfmon+ep /usr/local/libexec/recorder-bpf
+```
+
+`recorder` starts the helper at the beginning of each session, before the user namespace is created, and it exits when the session ends. There is no background service. That two capabilities are enough is not tested yet; M0 checks it.
+
+If the helper is missing or cannot load, `recorder run` stops with the reason and the fix. **[A]** `--no-commands` continues with file capture only.
+
+A shell builtin such as `cd` or `echo` does not `exec`, so it is not logged separately. It appears only inside the arguments of its parent, as in `bash -c "..."`.
+
+### Why not Claude Code hooks
+
+Hooks can report the commands Claude runs without any privileges, but they do not see child processes: `npm test` would be one entry, whatever it starts. They also tie the recorder to agents that offer hooks.
+
+## Write limits: Landlock (M4)
+
+overlayfs protects only the project. Landlock restricts writes elsewhere to a short allowlist: the project, the agent's own state directory, the temp directory, and needed devices.
+
+Facts that shape this:
+
+- A Landlocked process cannot `mount`, so the overlay must be mounted first. Tested: `mount` fails with `EPERM` afterwards.
+- For the same reason, Claude Code's optional Bash sandbox, which relies on bubblewrap on Linux, is expected to fail under our Landlock rules. It is off by default. Needs a decision in M4.
+- Landlock rules on an overlay's layers do not carry over to the merged view, so rules must name the mounted project path ([kernel docs](https://docs.kernel.org/userspace-api/landlock.html)).
+- Claude Code writes `~/.claude/` and also `~/.claude.json`, which sits directly in the home directory. `CLAUDE_CONFIG_DIR` moves both into one directory ([docs](https://code.claude.com/docs/en/claude-directory)), but changes where the user's settings are read from. Needs a spike.
+- Landlock features depend on kernel version. Joe's kernel, 6.8, offers ABI 4 (queried 2026-12-26): file write, rename and truncate rules plus TCP port rules, but not the later device `ioctl`, signal and socket scoping, or logging controls. M4 must not depend on those. Query the ABI at run time, and tell the user when a requested limit is not enforced.
+- Landlock requires `no_new_privs`, so `sudo` inside the session will not work. It would not gain real root in the user namespace anyway.
+
+## Storage
+
+**[A]** `$XDG_STATE_HOME/recorder/sessions/<id>/`, default `~/.local/state/recorder/`, directory mode `0700`:
+
+```text
+meta.json       command, project path, start and end time, state, format version
+events.jsonl    one event per line, append-only
+upper/  work/   overlay directories, removed after keep or discard
+journal.jsonl   progress of a keep
+```
+
+Session states: `running`, `pending` (awaiting a choice), `applying`, `kept`, `discarded`. A `running` session with no live process is treated as `pending`.
+
+JSON Lines rather than SQLite, because it survives a crash with at most one broken line and can be read with ordinary tools. Command arguments can contain secrets, so logs stay local and private to the user.
+
+## Workspace **[A]**
+
+```text
+crates/recorder/          CLI, session lifecycle
+crates/recorder-core/     overlay, change list, keep/discard, event types, storage
+crates/recorder-tui/      ratatui review screen
+crates/recorder-bpf/      privileged helper
+crates/recorder-ebpf/     kernel-side programs (no_std)
+crates/recorder-common/   types shared by the last two
+```
+
+## Target system
+
+Joe's machine: Linux Lite 7.4, kernel 6.8.0-146-generic. **[A]** 6.8 is the oldest kernel we support and test.
+
+M0 machine check, 2026-12-26, on that machine:
+
+| Item | Result |
+|---|---|
+| BTF | `/sys/kernel/btf/vmlinux` present |
+| Landlock | Enabled, ABI 4 |
+| Overlayfs | Built as a module. Whether an unprivileged mount loads it is checked in the overlay spike |
+| User namespaces | `unshare -Urm true` works; `kernel.apparmor_restrict_unprivileged_userns` is 0 |
+| BPF limits | `kernel.unprivileged_bpf_disabled` is 2 and `kernel.perf_event_paranoid` is 4, so the helper needs its capabilities |
+| Filesystem | Home and `/tmp` are on the same ext4 filesystem |
+| Installed | Git 2.43.0, GCC 13.3.0 as linker, Rust 1.100.0 stable, Claude Code 2.1.358 |
+| Installed after the check | Nightly Rust 1.103.0 (2026-12-25, LLVM 23.1.8) with `rust-src`; `bpf-linker` 0.13.0, the prebuilt release, in `~/.local/bin` |
+
+## Known obstacles
+
+- **Ubuntu 23.10 and later** restrict unprivileged user namespaces through AppArmor ([Ubuntu](https://ubuntu.com/blog/ubuntu-23-10-restricted-unprivileged-user-namespaces)), so M1 needs an AppArmor profile on systems where that is active. Joe's machine runs Linux Lite, which is built on Ubuntu LTS: 8.0 is based on 26.04 ([release](https://ubuntuhandbook.org/index.php/2026/06/linux-lite-8-0-released/)), 7.x on 24.04, 6.x on 22.04. On Joe's machine (7.4), `unshare -Urm true` succeeds, so no profile should be needed there. That test covers the `unshare` program only: M0 must confirm it for our own binary and with a real overlay mount. Detect it and explain; do not tell users to disable the restriction system-wide.
+- **Files owned by another user** inside the project cannot be copied up, because only the user's own ID is mapped in the namespace.
+- **Git worktrees and submodules** can keep their Git data outside the project directory, where it is not captured. Detect and warn.
+- **Background processes** the agent leaves running keep the overlay in use. The review waits until the tree ends, with an option to stop them.
+- **Large dependency or build directories** land in `upperdir` like anything else. The review must group them.
+
+## Later: network (M5)
+
+Record outgoing connections per process with eBPF: destination address, port, time. Recording contents or decrypting TLS is out of scope **[A]**.

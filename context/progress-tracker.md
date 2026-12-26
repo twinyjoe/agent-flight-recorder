@@ -1,0 +1,91 @@
+# Progress tracker
+
+Last updated: 2026-12-26
+
+## Now
+
+**Phase:** M0. The machine check and the repository are done. No code yet. Joe builds locally with Claude Code on the Linux Lite machine. Next: the overlay spike.
+
+- [x] Check existing tools: [comparison](https://claude.ai/artifact/WUW94ai5mh3TxZhp5VF8ES)
+- [x] Joe chose the direction: keep the original plan
+- [x] Write the first version of the context files
+- [x] Joe confirmed the four main assumptions
+- [x] Create the local Git repository with these files in `context/`
+
+## M0: spikes
+
+Each one is small and throwaway. Its result goes into `architecture.md`.
+
+- [x] Check Joe's machine: kernel, BTF, Landlock ABI, tools. Nightly Rust and `bpf-linker` were missing and are now installed
+- [x] Unprivileged overlayfs captures changes and leaves the real directory alone (kernel 6.18, ext4, non-root)
+- [ ] Real Claude Code works in the user namespace with the overlay over its project
+- [ ] The same on Joe's machine (Linux Lite 7.4, kernel 6.8), from our own binary. `unshare -Urm true` already works there
+- [ ] An Aya helper with only `CAP_BPF` and `CAP_PERFMON` records exec with arguments and working directory
+- [ ] That helper loses no events during a large parallel build
+
+## M1: file capture
+
+- [ ] Workspace, CI and session directory
+- [ ] `recorder run` with the overlay
+- [ ] Change list from the upper directory
+- [ ] Discard
+- [ ] Keep, with conflict check and journal
+- [ ] Recover a session after a crash
+
+## M2: command log
+
+- [ ] Helper binary, handshake and process tracking
+- [ ] Exec and exit events in `events.jsonl`, with a lost-event count
+- [ ] Install step for capabilities
+
+## M3: review screen (completes the MVP)
+
+- [ ] Files view with diff
+- [ ] Commands view
+- [ ] Keep, discard and decide later
+- [ ] Every state listed in `ui-context.md`
+- [ ] A full real session meets "Done when" in `project-overview.md`
+
+## Later
+
+- [ ] M4: Landlock write limits
+- [ ] M5: network recording
+- [ ] Ideas: keep per file, other agents, undo after keep
+
+## Decisions
+
+| Date | Decision | By |
+|---|---|---|
+| 2026-12-26 | Stack: Rust, overlayfs, eBPF with Aya, Landlock, ratatui | Joe |
+| 2026-12-26 | MVP is `recorder run claude` with command and file logging, then keep or discard | Joe |
+| 2026-12-26 | Network tracking comes after the MVP | Joe |
+| 2026-12-26 | Keep the original plan with eBPF, despite the overlap with Wyrdline | Joe |
+| 2026-12-26 | Only the project directory is captured; changes elsewhere cannot be discarded | Joe |
+| 2026-12-26 | Keep or discard applies to the whole session, not per file | Joe |
+| 2026-12-26 | Landlock comes after the MVP | Joe |
+| 2026-12-26 | Command logging uses a helper installed with `sudo`, again after each helper update | Joe |
+
+## Assumptions to confirm
+
+Joe confirmed the four main ones on 2026-12-26; they are under Decisions. These smaller ones stand unless Joe changes them:
+
+- Single user, local only, no telemetry.
+- Only Claude Code is tested at first.
+- Sessions are stored under `~/.local/state/recorder/` as JSON Lines.
+- Extra commands `list` and `review`.
+- Crate layout, code standards, AI workflow rules, keys and the typed discard confirmation.
+- Kernel 6.8, Joe's version, is the oldest one supported.
+
+## Open questions
+
+- Final name and licence?
+- How long are finished sessions kept?
+- In M4, how should Claude Code's own Bash sandbox and `~/.claude.json` be handled under Landlock?
+
+## Log
+
+- 2026-12-26: Local Git repository created on branch `main`, with no remote. Joe approved installing nightly Rust and `bpf-linker`.
+- 2026-12-26: M0 machine check done. BTF present, Landlock ABI 4. `rustup component list --toolchain nightly` installs nightly when it is missing; that was stopped and removed.
+- 2026-12-26: Joe's machine is Linux Lite 7.4, kernel 6.8.0-146-generic; unprivileged namespaces work.
+- 2026-12-26: Tool check found Wyrdline, which overlaps heavily. Joe chose to keep the original plan.
+- 2026-12-26: Context files written from Joe's brief. Overlay and Landlock ordering tested in a container.

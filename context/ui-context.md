@@ -1,0 +1,83 @@
+# UI context
+
+The whole interface is a terminal. **[A]** marks an assumption.
+
+## Principles
+
+- **Stay out of the agent's way.** Claude Code draws its own full-screen interface. While it runs, `recorder` prints nothing and draws nothing.
+- **Never lose changes by accident.** Quitting the review, closing the terminal or a crash leaves the session pending. Only an explicit choice keeps or discards.
+- **Say what is not covered.** If events were lost or part of the recording was off, the review shows it at the top.
+
+## Commands
+
+| Command | Purpose |
+|---|---|
+| `recorder run <command> [args]` | Record a session, then review it |
+| `recorder list` **[A]** | List sessions and their state |
+| `recorder review [id]` **[A]** | Reopen a pending session, or read a finished one |
+
+`list` and `review` are not in the brief. They are needed so that a pending session can be reached after a crash or a quit.
+
+`recorder` prints one line before the agent starts and one after the choice:
+
+```text
+recorder: recording session 7f3a in ~/code/shop. Your files change only if you keep them.
+recorder: kept 12 changes in ~/code/shop.
+```
+
+It exits with the agent's exit status, unless `recorder` itself fails.
+
+## Review screen
+
+```text
+ Session 7f3a · claude · ~/code/shop · 14 min
+ 12 files changed · 38 commands
+┌ Files ───────────────────┬ src/cart.rs ───────────────────────┐
+│ M src/cart.rs     +24 -3 │  41   fn total(&self) -> Money {   │
+│ A src/tax.rs      +80    │  42 -     self.items.sum()         │
+│ D src/old_tax.rs     -61 │  42 +     self.items.sum() + tax   │
+│ A target/ (1,204 files)  │  43   }                            │
+└──────────────────────────┴────────────────────────────────────┘
+ Tab commands   Enter open   k keep all   d discard all   q decide later
+```
+
+**Files view.** A list and a diff. Letters `A`, `M`, `D` for added, modified, deleted. Binary files show sizes instead of a diff. Gitignored directories collapse to one row with a count **[A]**.
+
+**Commands view.** Time, command, exit status, duration, in start order. Children are indented under their parent. Failed commands are marked. Opening a row shows full arguments, working directory and PID.
+
+## Keys **[A]**
+
+| Key | Action |
+|---|---|
+| Up / Down | Move |
+| Enter | Open the selected row |
+| Esc | Back |
+| Tab | Switch between files and commands |
+| `/` | Filter |
+| `k` | Keep all |
+| `d` | Discard all |
+| `q` | Leave the session pending |
+
+`k` is keep, so do not also bind vim-style `j`/`k` movement.
+
+## Confirmations
+
+- Keep: one confirmation naming the project path and number of changes.
+- Discard: cannot be undone, so the user types `discard`. **[A]**
+- Conflict: list the files that also changed outside the session. Keep is unavailable until they are resolved; the session stays pending.
+
+## States to design
+
+No file changes; no commands; changes still being read; very large change set; conflict; keep interrupted and resumable; events lost; background processes still running.
+
+## Appearance
+
+- Use the terminal's own 16 colours so it works on light and dark themes, and respect `NO_COLOR`.
+- Never rely on colour alone: `A`/`M`/`D` and `+`/`-` always carry the meaning.
+- Usable at 80×24. Below 100 columns, show the list and diff one at a time.
+- Without an interactive terminal, print the summary as plain text and leave the session pending.
+- Escape control characters in file names and arguments before drawing them. The agent chooses those strings, and raw ones could alter the display.
+
+## Wording
+
+Always "keep" and "discard", never "commit", "apply" or "revert", which mean something else in Git. An error says what happened, whether the user's files were changed, and what to do next.
