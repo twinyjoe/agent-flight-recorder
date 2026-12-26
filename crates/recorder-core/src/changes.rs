@@ -11,7 +11,7 @@ use std::path::{Path, PathBuf};
 use nix::libc;
 
 use crate::error::IoContext;
-use crate::{Result, sys};
+use crate::{Error, Result, sys};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Kind {
@@ -43,6 +43,13 @@ pub struct Change {
     pub mode: Option<(u32, u32)>,
     /// Files affected: one, or all files in a deleted directory.
     pub files: u64,
+}
+
+impl ChangeList {
+    /// Whether it is certain that nothing changed.
+    pub fn is_empty(&self) -> bool {
+        self.changes.is_empty() && self.unreadable.is_empty()
+    }
 }
 
 #[derive(Debug, Default)]
@@ -109,7 +116,16 @@ impl Reader<'_> {
         };
         for name in &names {
             let path = path.join(name);
-            let new = metadata(&self.upper.join(&path))?;
+            let new = match metadata(&self.upper.join(&path)) {
+                Err(Error::Io { source, .. })
+                    if source.kind() == io::ErrorKind::InvalidFilename =>
+                {
+                    // Deeper than any path can be.
+                    self.list.unreadable.push(path);
+                    continue;
+                }
+                result => result?,
+            };
             let old = match merges {
                 Some(_) => existing(&self.project.join(&path))?,
                 None => None,
@@ -208,7 +224,12 @@ impl Reader<'_> {
             .and_then(|entries| entries.map(|entry| Ok(entry?.file_name())).collect());
         match names {
             Ok(names) => Ok(Some(names)),
-            Err(e) if e.kind() == io::ErrorKind::PermissionDenied => {
+            Err(e)
+                if matches!(
+                    e.kind(),
+                    io::ErrorKind::PermissionDenied | io::ErrorKind::InvalidFilename
+                ) =>
+            {
                 self.list.unreadable.push(path.to_owned());
                 Ok(None)
             }

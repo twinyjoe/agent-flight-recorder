@@ -17,7 +17,8 @@ use nix::unistd::{Pid, getpid};
 
 use crate::overlay::{self, Overlay};
 use crate::session::{Session, Store};
-use crate::sys::{self, StartError};
+use crate::sys::{self, SavedSignals, StartError};
+use crate::terminal::Terminal;
 use crate::{Error, Result};
 
 const POLL: Duration = Duration::from_millis(50);
@@ -51,16 +52,22 @@ pub fn run(
     mut notify: impl FnMut(Notice),
 ) -> Result<Session> {
     let mut session = store.create(command, project)?;
-    let agent = match start(&session, project, command, started) {
-        Ok(agent) => agent,
+    let terminal = Terminal::save();
+    let (agent, signals) = match start(&session, project, command, started) {
+        Ok(started) => started,
         Err(error) => {
             session.remove_unstarted(store)?;
             return Err(error);
         }
     };
     let exit_code = wait_for_agent(agent)?;
+    if let Some(terminal) = terminal {
+        terminal.restore();
+    }
     wait_for_the_rest(&mut notify)?;
     session.finish(exit_code)?;
+    // The decision is saved as open, so Ctrl-C may end this program again.
+    sys::restore_keyboard_signals(signals).map_err(process("set up signals"))?;
     Ok(session)
 }
 
@@ -69,7 +76,7 @@ fn start(
     project: &Path,
     command: &[OsString],
     started: impl FnOnce(&Session),
-) -> Result<Pid> {
+) -> Result<(Pid, SavedSignals)> {
     let id = &session.meta().id;
     session.create_overlay_directories(project)?;
     let overlay = Overlay::new(id, project, &session.upper(), &session.work())?;
@@ -92,7 +99,7 @@ fn start(
         },
     })?;
     // Process IDs always fit.
-    Ok(Pid::from_raw(child.id().cast_signed()))
+    Ok((Pid::from_raw(child.id().cast_signed()), signals))
 }
 
 /// Waits for the agent itself, and returns its status as a shell would.
@@ -174,6 +181,25 @@ fn ignore_gone(result: nix::Result<()>) -> nix::Result<()> {
         Err(Errno::ESRCH) => Ok(()),
         result => result,
     }
+}
+
+/// Counts the processes that still use a session's overlay, for a session whose
+/// recorder was killed.
+pub(crate) fn processes_in(id: &str) -> usize {
+    let name = format!(" recorder-{id} ");
+    fs::read_dir("/proc")
+        .into_iter()
+        .flatten()
+        .flatten()
+        .filter(|entry| {
+            // Processes of other users cannot be read, and cannot be in there.
+            fs::read(entry.path().join("mountinfo")).is_ok_and(|mounts| {
+                mounts
+                    .windows(name.len())
+                    .any(|part| part == name.as_bytes())
+            })
+        })
+        .count()
 }
 
 /// All living processes below this one.

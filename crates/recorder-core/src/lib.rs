@@ -5,10 +5,12 @@ pub mod display;
 mod error;
 mod overlay;
 pub mod project;
+mod remove;
 pub mod run;
 pub mod session;
 pub mod summary;
 mod sys;
+mod terminal;
 mod text;
 
 pub use error::{Error, Result};

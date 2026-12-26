@@ -80,7 +80,8 @@ A new folder is shown only through its contents, unless it is empty.
 ## Confirmations
 
 - Keep: one confirmation naming the project path and number of changes.
-- Discard: cannot be undone, so the user types `discard`. **[A]**
+- Discard: cannot be undone, so the user types `discard`. **[A]** Enter, Ctrl-C or the end of the input leave the session pending. Anything else asks again.
+- No changes: nothing is asked, and the session closes as discarded.
 - Conflict: list the files that also changed outside the session. Keep is unavailable until they are resolved; the session stays pending.
 
 ## States to design

@@ -27,11 +27,10 @@ fn review(sandbox: &Sandbox) -> Vec<String> {
     assert!(output.status.success(), "{}", text(&output.stderr));
     let session = sandbox.upper().parent().unwrap().to_owned();
     assert!(!session.join("scratch").exists());
-    text(&output.stdout)
-        .lines()
-        .skip(1)
-        .map(str::to_owned)
-        .collect()
+    let (list, _) = text(&output.stdout)
+        .split_once("Your files have not changed.")
+        .unwrap();
+    list.lines().skip(1).map(str::to_owned).collect()
 }
 
 fn write(sandbox: &Sandbox, files: &[&str]) {
@@ -177,14 +176,16 @@ fn names_cannot_disturb_the_terminal() {
 #[test]
 fn nothing_changed_is_said_plainly() {
     let sandbox = Sandbox::new("nothing");
-    assert_eq!(
-        changes(&sandbox, "cat old.txt > /dev/null"),
-        ["No file changes."]
-    );
-    assert_eq!(
-        changes(&sandbox, "mkdir a"),
-        ["Only folders changed:", "  A a/"]
-    );
+    let list = changes(&sandbox, "mkdir a");
+    assert_eq!(list, ["Only folders changed:", "  A a/"]);
+    // Nothing is left to decide, so the session closes by itself.
+    let output = sandbox.run("cat old.txt > /dev/null; touch old.txt");
+    let session = &sandbox.sessions()[0];
+    assert_eq!(session.state, State::Discarded);
+    assert!(!sandbox.upper().exists());
+    let end = format!("No file changes.\nSession {} is closed", session.id);
+    let messages = text(&output.stderr);
+    assert!(messages.contains(&end), "{messages}");
 }
 
 #[test]
@@ -296,7 +297,7 @@ fn without_git_every_file_is_listed() {
         .env("PATH", "/nowhere")
         .output()
         .unwrap();
-    let list: Vec<_> = text(&output.stdout).lines().skip(1).collect();
+    let list: Vec<_> = text(&output.stdout).lines().skip(1).take(4).collect();
     assert_eq!(
         list,
         ["3 files changed:", "  A .gitignore", "  A d/1", "  A d/2"]

@@ -31,6 +31,15 @@ pub(crate) fn ignore_keyboard_signals() -> nix::Result<SavedSignals> {
     set_keyboard_signals(SigHandler::SigIgn)
 }
 
+/// Undoes [`ignore_keyboard_signals`].
+pub(crate) fn restore_keyboard_signals(saved: SavedSignals) -> nix::Result<()> {
+    for (signal, action) in KEYBOARD.into_iter().zip(&saved.0) {
+        // SAFETY: restores settings that were valid in this same program.
+        unsafe { sigaction(signal, action) }?;
+    }
+    Ok(())
+}
+
 static INTERRUPTED: AtomicBool = AtomicBool::new(false);
 
 extern "C" fn note_interrupt(_: libc::c_int) {
@@ -77,10 +86,7 @@ pub(crate) fn spawn(
     let error = |e: Errno| StartError::Program(e.into());
     let (report, reporter): (OwnedFd, OwnedFd) = pipe2(OFlag::O_CLOEXEC).map_err(error)?;
     let prepare = move || {
-        for (signal, action) in KEYBOARD.into_iter().zip(&signals.0) {
-            // SAFETY: restores settings that were valid in this same program.
-            unsafe { sigaction(signal, action) }?;
-        }
+        restore_keyboard_signals(signals)?;
         overlay.enter().map_err(|(step, errno)| {
             // If this fails too, the error is reported without its step.
             let _ = write(&reporter, &[step]);

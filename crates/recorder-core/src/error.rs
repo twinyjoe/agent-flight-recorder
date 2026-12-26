@@ -35,6 +35,8 @@ pub enum Error {
     NotFound(String),
     #[error("session {0} is in use by another recorder")]
     InUse(String),
+    #[error("session {id} still has {count} running processes; end them first")]
+    StillRunning { id: String, count: usize },
     #[error("could not find a free session ID")]
     NoFreeId,
     #[error("{} is the root of the file system, which cannot be recorded", crate::display::path(.0))]

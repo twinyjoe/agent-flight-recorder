@@ -8,10 +8,13 @@ use std::os::unix::fs::{DirBuilderExt, MetadataExt, OpenOptionsExt, PermissionsE
 use std::path::{Path, PathBuf};
 use std::time::{Duration, SystemTime};
 
+use nix::errno::Errno;
+use nix::sys::signal::kill;
+use nix::unistd::Pid;
 use serde::{Deserialize, Serialize};
 
 use crate::error::IoContext;
-use crate::{Error, RawText, Result};
+use crate::{Error, RawText, Result, remove, run};
 
 pub const FORMAT_VERSION: u32 = 1;
 
@@ -20,6 +23,9 @@ const META_TEMPORARY: &str = "meta.json.new";
 const LOCK: &str = "lock";
 const UPPER: &str = "upper";
 const WORK: &str = "work";
+const SCRATCH: &str = "scratch";
+/// Everything that a finished session no longer needs.
+const DATA: [&str; 3] = [UPPER, WORK, SCRATCH];
 const ID_ATTEMPTS: u32 = 100;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -207,6 +213,37 @@ impl Store {
         Err(Error::NoFreeId)
     }
 
+    /// Removes what interrupted recorders left behind: the data of finished
+    /// sessions, and sessions that never started.
+    pub fn clean_up(&self) -> Result<()> {
+        for entry in fs::read_dir(&self.sessions).context("read", &self.sessions)? {
+            let entry = entry.context("read", &self.sessions)?;
+            let name = entry.file_name();
+            if is_id(&name) {
+                self.clean_up_session(&entry.path(), &name)?;
+            } else if name.to_str().is_some_and(is_abandoned)
+                && let Some(name) = name.to_str()
+            {
+                remove::remove(&self.sessions, &[name])?;
+            }
+        }
+        Ok(())
+    }
+
+    fn clean_up_session(&self, dir: &Path, id: &OsStr) -> Result<()> {
+        // Damaged and busy sessions are left alone. `list` reports them.
+        let finished = |meta: &Meta| matches!(meta.state, State::Kept | State::Discarded);
+        if remove::is_needed(dir, &DATA)
+            && read_meta(dir).is_ok_and(|meta| finished(&meta))
+            && let Some(id) = id.to_str()
+            && let Ok(session) = self.session(id)
+            && finished(&session.meta)
+        {
+            remove::remove(&session.dir, &DATA)?;
+        }
+        Ok(())
+    }
+
     /// A name that [`Store::list`] skips.
     fn hidden(&self, id: &str) -> PathBuf {
         self.sessions.join(format!(".{id}-{}", std::process::id()))
@@ -283,7 +320,7 @@ impl Session {
 
     /// A name in the session directory for [`crate::summary::rows`].
     pub fn scratch(&self) -> PathBuf {
-        self.dir.join("scratch")
+        self.dir.join(SCRATCH)
     }
 
     pub(crate) fn work(&self) -> PathBuf {
@@ -325,6 +362,30 @@ impl Session {
         self.set_state(State::Pending)
     }
 
+    /// Prepares a session whose recorder was killed for a decision. Fails while
+    /// processes of the agent are left, because they can still change files.
+    pub fn recover(&mut self) -> Result<()> {
+        if self.meta.state != State::Running {
+            return Ok(());
+        }
+        match run::processes_in(&self.meta.id) {
+            0 => self.set_state(State::Pending),
+            count => Err(Error::StillRunning {
+                id: self.meta.id.clone(),
+                count,
+            }),
+        }
+    }
+
+    /// Deletes the captured changes for good. The project is not touched.
+    ///
+    /// The state changes first. If the removal is interrupted, nobody can keep
+    /// what is left of the changes, and [`Store::clean_up`] removes it later.
+    pub fn discard(&mut self) -> Result<()> {
+        self.set_state(State::Discarded)?;
+        remove::remove(&self.dir, &DATA)
+    }
+
     /// Changes the state on disk first, so a failure leaves both unchanged.
     pub fn set_state(&mut self, state: State) -> Result<()> {
         let from = self.meta.state;
@@ -346,6 +407,15 @@ fn default_root(state_home: Option<OsString>, home: Option<OsString>) -> Result<
         .or_else(|| absolute(home).map(|home| home.join(".local/state")))
         .map(|state| state.join("recorder"))
         .ok_or(Error::NoStateDirectory)
+}
+
+/// Whether a hidden session belongs to a process that no longer exists.
+fn is_abandoned(name: &str) -> bool {
+    name.strip_prefix('.')
+        .and_then(|name| name.split_once('-'))
+        .filter(|(id, _)| is_id(OsStr::new(id)))
+        .and_then(|(_, pid)| pid.parse().ok())
+        .is_some_and(|pid| kill(Pid::from_raw(pid), None) == Err(Errno::ESRCH))
 }
 
 fn is_taken(error: &io::Error) -> bool {
@@ -527,6 +597,59 @@ mod tests {
         assert!(matches!(test.store.session(&id), Err(Error::InUse(_))));
         drop(session);
         assert!(test.store.session(&id).is_ok());
+    }
+
+    #[test]
+    fn discarding_removes_the_changes_and_keeps_the_record() {
+        let test = TestStore::new();
+        let mut session = test.create();
+        session
+            .create_overlay_directories(Path::new("/tmp"))
+            .unwrap();
+        fs::write(session.upper().join("file"), "x").unwrap();
+        assert!(matches!(session.discard(), Err(Error::Transition { .. })));
+        assert!(
+            session.upper().join("file").exists(),
+            "a running session was discarded"
+        );
+        session.set_state(State::Pending).unwrap();
+        session.discard().unwrap();
+        let mut left: Vec<_> = fs::read_dir(session.dir())
+            .unwrap()
+            .map(|entry| entry.unwrap().file_name())
+            .collect();
+        left.sort();
+        assert_eq!(left, [LOCK, META]);
+        assert_eq!(session.meta().state, State::Discarded);
+    }
+
+    #[test]
+    fn leftovers_of_interrupted_recorders_are_cleaned_up() {
+        let test = TestStore::new();
+        let mut sessions: Vec<_> = (0..3).map(|_| test.create()).collect();
+        for session in &mut sessions {
+            session
+                .create_overlay_directories(Path::new("/tmp"))
+                .unwrap();
+            session.set_state(State::Pending).unwrap();
+        }
+        // Killed right after the decision, one of them again in use.
+        sessions[1].set_state(State::Discarded).unwrap();
+        sessions[2].set_state(State::Discarded).unwrap();
+        let uppers: Vec<_> = sessions.iter().map(Session::upper).collect();
+        let _busy = sessions.pop();
+        drop(sessions);
+        // No process can have this ID. The other one is this process.
+        let gone = test.store.path().join(".7f3a-2147483647");
+        let alive = test.store.hidden("7f3b");
+        fs::create_dir(&gone).unwrap();
+        fs::create_dir(&alive).unwrap();
+
+        test.store.clean_up().unwrap();
+        let exists: Vec<_> = uppers.iter().map(|upper| upper.exists()).collect();
+        assert_eq!(exists, [true, false, true], "pending, discarded, busy");
+        assert!(!gone.exists() && alive.exists());
+        assert!(!test.store.path().join("trash").exists());
     }
 
     #[test]

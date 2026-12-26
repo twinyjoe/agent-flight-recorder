@@ -56,9 +56,9 @@ fn changes_are_captured_and_the_project_is_untouched() {
     let id = &sessions[0].id;
     let start = format!("recorder: recording session {id} in ~/code/shop. Your files change only");
     assert!(messages.starts_with(&start), "{messages}");
-    assert!(messages.contains(&format!(
-        "session {id} is pending. Your files have not changed."
-    )));
+    let end =
+        format!("Your files have not changed. Keep is not built yet.\nSession {id} is pending.");
+    assert!(messages.contains(&end), "{messages}");
     let list = format!("session {id} has ended. 2 files changed:\n  A new.txt\n  M old.txt\n");
     assert!(messages.contains(&list), "{messages}");
 }
@@ -161,7 +161,7 @@ fn unsafe_places_are_refused() {
 fn the_user_is_warned_about_limits() {
     let sandbox = Sandbox::new("warned");
     let warnings = || {
-        let output = sandbox.run("true");
+        let output = sandbox.run("echo x > new");
         let messages = text(&output.stderr).to_owned();
         messages
             .lines()

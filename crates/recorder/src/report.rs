@@ -7,8 +7,9 @@ use recorder_core::display;
 use recorder_core::session::Session;
 use recorder_core::summary::{Group, Row, rows};
 
-/// Prints what the session changed, at most `limit` rows of it.
-pub fn print(out: &mut impl Write, session: &Session, limit: usize) -> anyhow::Result<()> {
+/// Prints what the session changed, at most `limit` rows of it. Returns whether
+/// anything did.
+pub fn print(out: &mut impl Write, session: &Session, limit: usize) -> anyhow::Result<bool> {
     let project = std::path::Path::new(&session.meta().project.0);
     let list = changes::read(project, &session.upper())?;
     let rows = rows(&list, project, &session.upper(), &session.scratch());
@@ -36,7 +37,7 @@ pub fn print(out: &mut impl Write, session: &Session, limit: usize) -> anyhow::R
             display::path(path)
         )?;
     }
-    Ok(())
+    Ok(!list.is_empty())
 }
 
 fn describe(row: &Row) -> String {

@@ -26,7 +26,7 @@ The mount in step 3 is itself the check that the system supports overlays: it ha
 
 "The process tree has ended" is known without eBPF: `recorder` is a child subreaper, so processes that the agent detaches become its own children. It waits for them, and Ctrl-C then stops them.
 
-Terminal signals: Ctrl-C and Ctrl-\ belong to the agent, and `recorder` ignores them while it runs. If the agent suspends itself, `recorder` suspends too, so that the user's shell takes over.
+Terminal signals: Ctrl-C and Ctrl-\ belong to the agent, and `recorder` ignores them while it runs. After the agent ends, `recorder` takes the terminal back and restores its settings, because a killed full-screen program leaves them unusable. If the agent suspends itself, `recorder` suspends too, so that the user's shell takes over.
 
 ## File capture: overlayfs
 
@@ -93,6 +93,11 @@ Never follow symlinks while applying. Resolve paths relative to a project direct
 ### Discard
 
 Delete the session's upper and work directories. The project is not touched. The logs stay.
+
+- The state becomes `discarded` first, then the files go. A crash in between never leaves a partly deleted change set that could still be kept. The next `recorder run` or `review` deletes the rest.
+- Deletion works with directory handles and never follows links. Directories are first moved side by side into `trash` in the session directory, so depth does not matter. Directories without owner access are opened up first.
+- A session that changed nothing is discarded by itself.
+- A session whose recorder was killed becomes pending only when no process uses its overlay any more. `recorder` finds them by the mount name `recorder-<id>` in `/proc/<pid>/mountinfo`.
 
 ## Command log: eBPF with Aya
 

@@ -1,21 +1,25 @@
 //! The `recorder` command.
 
+mod decide;
 mod report;
 
 use std::ffi::{OsStr, OsString};
-use std::io::{self, BufWriter, Write};
+use std::io::{self, BufWriter, IsTerminal, Write};
 use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 use std::time::Duration;
 
 use clap::{Parser, Subcommand};
+use decide::Choice;
 use recorder_core::project::{self, Warning};
 use recorder_core::run::{self, Notice};
-use recorder_core::session::{State, Store, Summary};
+use recorder_core::session::{Session, State, Store, Summary};
 use recorder_core::{Error, display};
 
 /// A long list would push the agent's own last words off the screen.
 const ROWS_AFTER_RUN: usize = 40;
+/// The exit status when `recorder` itself fails.
+const FAILURE: u8 = 125;
 
 /// Record what an AI coding agent does, then keep or discard its file changes.
 #[derive(Parser)]
@@ -65,18 +69,19 @@ fn failure_code(error: &anyhow::Error) -> ExitCode {
             ExitCode::from(127)
         }
         Some(Error::Start { .. }) => ExitCode::from(126),
-        _ => ExitCode::from(125),
+        _ => ExitCode::from(FAILURE),
     }
 }
 
 fn run(command: &[OsString]) -> anyhow::Result<ExitCode> {
     let store = Store::open(&Store::default_root()?)?;
+    clean_up(&store);
     let project = project::check(&store, Path::new("."))?;
     for warning in project::warnings(&store, &project)? {
         eprintln!("recorder: warning: {}", describe(&warning));
     }
     let shown = short_path(&project, std::env::home_dir());
-    let session = run::run(
+    let mut session = run::run(
         &store,
         &project,
         command,
@@ -95,21 +100,60 @@ fn run(command: &[OsString]) -> anyhow::Result<ExitCode> {
             Notice::Stopping => eprintln!("recorder: stopping the remaining processes."),
         },
     )?;
-    let id = &session.meta().id;
+    let id = session.meta().id.clone();
+    let exit_code = session.meta().exit_code.unwrap_or(FAILURE);
     eprint!("recorder: session {id} has ended. ");
-    // The agent's exit status matters more than a list that `review` can repeat.
-    if let Err(error) = report::print(&mut io::stderr(), &session, ROWS_AFTER_RUN) {
-        eprintln!("The changes could not be listed: {error:#}");
+    // The agent's exit status matters more than the rest, which `review` can
+    // repeat. So report a failure here, but do not return it.
+    if let Err(error) = conclude(&mut io::stderr(), &mut session, ROWS_AFTER_RUN) {
+        eprintln!("recorder: {error:#}");
+        eprintln!("recorder: see `recorder review {id}`. Your files have not changed.");
     }
-    eprintln!(
-        "recorder: session {id} is pending. Your files have not changed. Keep and discard are \
-         not built yet."
-    );
-    Ok(ExitCode::from(session.meta().exit_code.unwrap_or(125)))
+    Ok(ExitCode::from(exit_code))
+}
+
+/// Old leftovers only take up space, so they must not stop anything.
+fn clean_up(store: &Store) {
+    if let Err(error) = store.clean_up() {
+        eprintln!("recorder: warning: {:#}", anyhow::Error::new(error));
+    }
+}
+
+/// Shows the changes of a session and lets the user decide.
+fn conclude(out: &mut impl Write, session: &mut Session, limit: usize) -> anyhow::Result<()> {
+    let id = session.meta().id.clone();
+    match report::print(out, session, limit) {
+        Ok(true) => {}
+        Ok(false) => {
+            session.discard()?;
+            writeln!(
+                out,
+                "Session {id} is closed, as there is nothing to keep or discard."
+            )?;
+            return Ok(());
+        }
+        // The user can still discard them.
+        Err(error) => writeln!(out, "The changes could not be listed: {error:#}")?,
+    }
+    writeln!(out, "Your files have not changed. Keep is not built yet.")?;
+    out.flush()?;
+    let interactive = io::stdin().is_terminal() && io::stderr().is_terminal();
+    if interactive && decide::ask(&mut io::stdin().lock(), &mut io::stderr())? == Choice::Discard {
+        session.discard()?;
+        writeln!(out, "Discarded the changes of session {id}.")?;
+    } else {
+        writeln!(
+            out,
+            "Session {id} is pending. Decide later with `recorder review {id}`."
+        )?;
+    }
+    out.flush()?;
+    Ok(())
 }
 
 fn review(id: Option<String>) -> anyhow::Result<()> {
     let store = Store::open(&Store::default_root()?)?;
+    clean_up(&store);
     let id = match id {
         Some(id) => id,
         None => {
@@ -127,8 +171,8 @@ fn review(id: Option<String>) -> anyhow::Result<()> {
             }
         }
     };
-    let session = store.session(&id)?;
-    let meta = session.meta();
+    let mut session = store.session(&id)?;
+    let meta = session.meta().clone();
     let mut out = BufWriter::new(io::stdout().lock());
     let command: Vec<String> = meta
         .command
@@ -150,15 +194,18 @@ fn review(id: Option<String>) -> anyhow::Result<()> {
                 meta.state
             )?;
         }
-        State::Running | State::Pending | State::Applying => {
-            if meta.state == State::Running {
-                writeln!(
-                    out,
-                    "The recorder was interrupted, so this may be incomplete."
-                )?;
-            }
+        State::Applying => {
             report::print(&mut out, &session, usize::MAX)?;
         }
+        State::Running => {
+            session.recover()?;
+            writeln!(
+                out,
+                "Its recorder was interrupted, so the agent may not have finished."
+            )?;
+            conclude(&mut out, &mut session, usize::MAX)?;
+        }
+        State::Pending => conclude(&mut out, &mut session, usize::MAX)?,
     }
     out.flush()?;
     Ok(())
