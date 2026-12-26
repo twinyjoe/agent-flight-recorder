@@ -28,6 +28,11 @@ The mount in step 3 is itself the check that the system supports overlays: it ha
 
 Terminal signals: Ctrl-C and Ctrl-\ belong to the agent, and `recorder` ignores them while it runs. After the agent ends, `recorder` takes the terminal back and restores its settings, because a killed full-screen program leaves them unusable. If the agent suspends itself, `recorder` suspends too, so that the user's shell takes over.
 
+### Refused and warned about at the start
+
+- **Refused:** the project is `/`, contains the recorder's own data (for example `$HOME`) or lies in it, or cannot be written to; a keep in the same files was interrupted; the overlay cannot be mounted.
+- **Warned about:** the project's Git data is outside it, a file at its top level belongs to another user, or another session for it is running or pending.
+
 ## File capture: overlayfs
 
 - `lowerdir` is the real project, `upperdir` collects changes, and the overlay is mounted **over the project path itself** inside a private mount namespace. The agent sees the usual path; nothing outside the namespace sees the mount.
@@ -36,6 +41,7 @@ Terminal signals: Ctrl-C and Ctrl-\ belong to the agent, and `recorder` ignores 
 - `upperdir` stands in for the project directory itself, so it gets the project's mode.
 - In the mount options, `\`, `,` and `:` in paths are escaped with `\`. The options must fit in 4095 bytes, because `mount` silently cuts them off there.
 - Mounts made outside during a session stay visible inside, but not the reverse.
+- If the user edits a project file during a session, the agent sees the new content, unless it has already changed that file itself. Keep then reports a conflict if the agent changed it too.
 - Leave `metacopy`, `redirect_dir` and `volatile` off. They complicate reading the upper directory or weaken crash recovery. `redirect_dir=on` is not available to us anyway: kernel 6.8 refuses the mount without root.
 - Map the user to their own ID, not to root. The command then sees the usual user, and `exec` drops the namespace capabilities used for mounting.
 
@@ -59,7 +65,7 @@ Joe ran a real Claude Code 2.1.358 session through the spike on 2026-12-26, on a
 - It ran tests, edited, deleted and created files, made a script executable, renamed a folder, committed on a new branch, and was interrupted during `sleep 60`.
 - Afterwards the real directory was identical to the snapshot taken before the session. The upper directory held every change, and the merged view passed the tests and `git fsck`.
 - `git mv docs guide` failed with `EXDEV`, as expected. Claude Code noticed the overlay, moved the files one by one and removed the old folder.
-- Not covered: Claude Code's own Edit and Write tools (it used shell commands for every change), suspending with Ctrl-Z, its Bash sandbox, and long sessions.
+- Not covered then: its own Edit and Write tools and suspending with Ctrl-Z, which M1 tested later with `recorder`. Still open: its Bash sandbox, and long sessions.
 
 ### Reading the change list
 
