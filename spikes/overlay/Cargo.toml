@@ -1,0 +1,12 @@
+[package]
+name = "overlay-spike"
+version = "0.0.0"
+edition = "2024"
+publish = false
+description = "Throwaway M0 experiment: run a command with overlayfs over a directory, without root"
+
+[dependencies]
+nix = { version = "0.32.0", features = ["fs", "mount", "sched", "signal", "user"] }
+
+# Keeps this spike out of any future workspace.
+[workspace]

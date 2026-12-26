@@ -27,7 +27,7 @@ One command: `recorder run claude`
 
 ### Done when
 
-- A real Claude Code session runs under `recorder` with no change in how it behaves for the user.
+- A real Claude Code session runs under `recorder` with no change in how it behaves for the user, apart from the directory rename limit below.
 - Until the user chooses keep, the real project directory is byte-for-byte unchanged by the agent.
 - Keep reproduces the agent's result exactly: creates, edits, deletes, permission changes and symlinks.
 - Discard leaves the project as it was.
@@ -46,6 +46,7 @@ One command: `recorder run claude`
 
 - Discard undoes file changes in the project directory only. It cannot undo a `git push`, a database write, an API call or anything else that left the directory.
 - This is a recorder with an undo step, not a security boundary against a hostile program. An agent that asks a process outside its tree to act for it, such as the Docker daemon, is not captured.
+- Inside a session, programs that rename an existing project directory directly, such as `git mv <dir>`, fail with "Invalid cross-device link". Plain `mv` works.
 - While a session runs, the user's editor and other terminals still see the original files. The agent's changes appear there only after keep.
 
 ## Milestones

@@ -4,7 +4,7 @@ Last updated: 2026-12-26
 
 ## Now
 
-**Phase:** M0. The machine check and the repository are done. No code yet. Joe builds locally with Claude Code on the Linux Lite machine. Next: the overlay spike.
+**Phase:** M0. The machine check, the repository and the overlay spike are done. Joe builds locally with Claude Code on the Linux Lite machine. Next: Claude Code in the overlay.
 
 - [x] Check existing tools: [comparison](https://claude.ai/artifact/WUW94ai5mh3TxZhp5VF8ES)
 - [x] Joe chose the direction: keep the original plan
@@ -18,8 +18,8 @@ Each one is small and throwaway. Its result goes into `architecture.md`.
 
 - [x] Check Joe's machine: kernel, BTF, Landlock ABI, tools. Nightly Rust and `bpf-linker` were missing and are now installed
 - [x] Unprivileged overlayfs captures changes and leaves the real directory alone (kernel 6.18, ext4, non-root)
-- [ ] Real Claude Code works in the user namespace with the overlay over its project
-- [ ] The same on Joe's machine (Linux Lite 7.4, kernel 6.8), from our own binary. `unshare -Urm true` already works there
+- [x] The same overlay result on Joe's machine (kernel 6.8), from our own binary: `spikes/overlay/`
+- [ ] Real Claude Code works in the user namespace with the overlay over its project, on Joe's machine through the spike
 - [ ] An Aya helper with only `CAP_BPF` and `CAP_PERFMON` records exec with arguments and working directory
 - [ ] That helper loses no events during a large parallel build
 
@@ -64,6 +64,7 @@ Each one is small and throwaway. Its result goes into `architecture.md`.
 | 2026-12-26 | Keep or discard applies to the whole session, not per file | Joe |
 | 2026-12-26 | Landlock comes after the MVP | Joe |
 | 2026-12-26 | Command logging uses a helper installed with `sudo`, again after each helper update | Joe |
+| 2026-12-26 | MVP accepts that direct renames of existing directories fail with `EXDEV` in the overlay, and tells users | Joe |
 
 ## Assumptions to confirm
 
@@ -84,6 +85,7 @@ Joe confirmed the four main ones on 2026-12-26; they are under Decisions. These 
 
 ## Log
 
+- 2026-12-26: Overlay spike works on kernel 6.8. Direct renames of existing directories fail with `EXDEV`.
 - 2026-12-26: Local Git repository created on branch `main`, with no remote. Joe approved installing nightly Rust and `bpf-linker`.
 - 2026-12-26: M0 machine check done. BTF present, Landlock ABI 4. `rustup component list --toolchain nightly` installs nightly when it is missing; that was stopped and removed.
 - 2026-12-26: Joe's machine is Linux Lite 7.4, kernel 6.8.0-146-generic; unprivileged namespaces work.

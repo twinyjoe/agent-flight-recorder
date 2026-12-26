@@ -29,7 +29,21 @@ The system check in step 1 tries an unprivileged user namespace with a small tes
 - `lowerdir` is the real project, `upperdir` collects changes, and the overlay is mounted **over the project path itself** inside a private mount namespace. The agent sees the usual path; nothing outside the namespace sees the mount.
 - No root needed. An unprivileged user and mount namespace plus the `userxattr` mount option works. Tested: creates, edits, deletes and directory replacement landed in `upperdir` and the real directory was unchanged.
 - `upperdir` and `workdir` must be on the same filesystem ([kernel docs](https://docs.kernel.org/filesystems/overlayfs.html)). They may be on a different one from the project. The upper filesystem cannot be NFS.
-- Leave `metacopy`, `redirect_dir` and `volatile` off. They complicate reading the upper directory or weaken crash recovery.
+- Leave `metacopy`, `redirect_dir` and `volatile` off. They complicate reading the upper directory or weaken crash recovery. `redirect_dir=on` is not available to us anyway: kernel 6.8 refuses the mount without root.
+- Map the user to their own ID, not to root. The command then sees the usual user, and `exec` drops the namespace capabilities used for mounting.
+
+### M0 overlay spike
+
+`spikes/overlay/`, run on 2026-12-26 on Joe's machine (kernel 6.8, ext4, non-root), only in temporary directories.
+
+- Works from our own binary. The first unprivileged mount loaded the `overlay` module by itself.
+- Creates, edits, deletes, renames, mode changes, symlinks and directory replacement landed in `upperdir` in the forms listed below. The real directory kept the same content, modes, inodes and timestamps.
+- Other processes saw the original files while the command ran, and the mount was not visible outside. Changes survived `kill -9` of the command.
+- Git commit, `gc` and `fsck`, a Cargo rebuild over existing build output, and an npm upgrade and uninstall all worked.
+- **Limit:** a direct `rename` of a directory that exists in the project fails with `EXDEV`. `mv` copies instead and works, but `git mv <dir>`, Python's `os.rename` and Node's `fs.rename` fail. Directories created during the session rename normally. Joe accepted this for the MVP on 2026-12-26.
+- **Hard links:** editing one name of a hard-linked file separates it from the others. Outside the overlay, both names would change.
+- **For discard:** the kernel leaves `work/work` with mode 000, so Rust's `remove_dir_all` fails until its mode is changed.
+- **For M1:** the spike rejects paths containing `,`, `:` or `\`, because they separate mount options and layers. The real tool must handle them.
 
 ### Reading the change list
 
@@ -136,7 +150,7 @@ M0 machine check, 2026-12-26, on that machine:
 |---|---|
 | BTF | `/sys/kernel/btf/vmlinux` present |
 | Landlock | Enabled, ABI 4 |
-| Overlayfs | Built as a module. Whether an unprivileged mount loads it is checked in the overlay spike |
+| Overlayfs | Built as a module; the first unprivileged mount loads it |
 | User namespaces | `unshare -Urm true` works; `kernel.apparmor_restrict_unprivileged_userns` is 0 |
 | BPF limits | `kernel.unprivileged_bpf_disabled` is 2 and `kernel.perf_event_paranoid` is 4, so the helper needs its capabilities |
 | Filesystem | Home and `/tmp` are on the same ext4 filesystem |
@@ -145,7 +159,7 @@ M0 machine check, 2026-12-26, on that machine:
 
 ## Known obstacles
 
-- **Ubuntu 23.10 and later** restrict unprivileged user namespaces through AppArmor ([Ubuntu](https://ubuntu.com/blog/ubuntu-23-10-restricted-unprivileged-user-namespaces)), so M1 needs an AppArmor profile on systems where that is active. Joe's machine runs Linux Lite, which is built on Ubuntu LTS: 8.0 is based on 26.04 ([release](https://ubuntuhandbook.org/index.php/2026/06/linux-lite-8-0-released/)), 7.x on 24.04, 6.x on 22.04. On Joe's machine (7.4), `unshare -Urm true` succeeds, so no profile should be needed there. That test covers the `unshare` program only: M0 must confirm it for our own binary and with a real overlay mount. Detect it and explain; do not tell users to disable the restriction system-wide.
+- **Ubuntu 23.10 and later** restrict unprivileged user namespaces through AppArmor ([Ubuntu](https://ubuntu.com/blog/ubuntu-23-10-restricted-unprivileged-user-namespaces)), so M1 needs an AppArmor profile on systems where that is active. Joe's machine runs Linux Lite, which is built on Ubuntu LTS: 8.0 is based on 26.04 ([release](https://ubuntuhandbook.org/index.php/2026/06/linux-lite-8-0-released/)), 7.x on 24.04, 6.x on 22.04. On Joe's machine (7.4), `unshare -Urm true` succeeds, so no profile should be needed there. The M0 overlay spike confirmed it for our own binary with a real overlay mount. Detect it and explain; do not tell users to disable the restriction system-wide.
 - **Files owned by another user** inside the project cannot be copied up, because only the user's own ID is mapped in the namespace.
 - **Git worktrees and submodules** can keep their Git data outside the project directory, where it is not captured. Detect and warn.
 - **Background processes** the agent leaves running keep the overlay in use. The review waits until the tree ends, with an option to stop them.
