@@ -219,10 +219,10 @@ impl Test {
 
 impl Drop for Test {
     fn drop(&mut self) {
-        let project = open_project(&self.root).unwrap();
-        let _ = remove::remove_directory(&project, c"project");
-        let _ = remove::remove_directory(&project, c"state");
-        let _ = fs::remove_dir(&self.root);
+        // Some directories are closed, which stops `remove_dir_all`.
+        let base = open_project(self.root.parent().unwrap()).unwrap();
+        let name = remove::c_string(self.root.file_name().unwrap()).unwrap();
+        let _ = remove::remove_directory(&base, &name);
     }
 }
 
