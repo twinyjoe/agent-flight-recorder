@@ -101,6 +101,8 @@ The journal does not say which steps are done. That follows from the inode numbe
 | Edited, but missing in the project (marked `user.overlay.origin`) | Its folder changed too: the user may have deleted it. **Asks** |
 | Folder mode | The folder changed, which may only mean a new file in it. **Asks** |
 
+**One at a time.** Keep refuses while another session uses the same project, or a folder inside or above it, because overlayfs does not support changes to the directory below a mounted overlay. That includes an agent whose recorder was killed. `recorder run` warns about a running session, and refuses to start during a keep. Both write their own state first and then look for the other, so neither can miss the other.
+
 **Never lost:** if the user edits a file that a keep has already placed, and the keep then has to be undone, it stops and names both versions.
 
 **Kept:** content, modes, modification times of files and new folders, symlinks, empty folders, hard links between new files. **Not kept,** and named: pipes, sockets, devices and extended attributes. If a pipe replaced a file, the file stays.

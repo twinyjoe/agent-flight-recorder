@@ -316,6 +316,82 @@ fn a_keep_never_leaves_the_project() {
     assert_eq!(before, (snapshot(&secret), snapshot(&sandbox.project)));
 }
 
+/// Starts an agent that runs until the file `stop` exists, outside the project.
+fn start_agent(sandbox: &Sandbox, directory: &str) -> std::process::Child {
+    let stop = sandbox.root.join("stop");
+    let script = format!(
+        "echo x > ready; until [ -e '{}' ]; do sleep 0.05; done",
+        stop.display()
+    );
+    let child = sandbox
+        .recorder(&["run", "sh", "-c", &script])
+        .current_dir(sandbox.project.join(directory))
+        .stderr(std::process::Stdio::null())
+        .spawn()
+        .unwrap();
+    while sandbox.sessions().is_empty() || !sandbox.upper().join("ready").exists() {
+        sleep(Duration::from_millis(10));
+    }
+    child
+}
+
+#[test]
+fn a_session_is_kept_only_after_others_in_the_project_have_ended() {
+    // In the project itself and in a folder of it, with and without a recorder.
+    for (name, directory, killed) in [("same", "", false), ("folder", "sub", true)] {
+        let sandbox = Sandbox::new(&format!("two-{name}"));
+        write(&sandbox, &["sub/file"]);
+        let mut other = start_agent(&sandbox, directory);
+        let first = sandbox.sessions()[0].id.clone();
+        if killed {
+            other.kill().unwrap();
+            other.wait().unwrap();
+        }
+        let output = sandbox.run("echo agent > sub/file");
+        let warned = text(&output.stderr).contains(&format!("session {first} is working on"));
+        assert_eq!(warned, !killed, "{}", text(&output.stderr));
+
+        let second = sandbox.sessions()[0].id.clone();
+        let before = snapshot(&sandbox.project);
+        let keep = || {
+            let mut terminal = Terminal::start(&sandbox, &["review", &second]);
+            terminal.answer("keep\n");
+            terminal.finish()
+        };
+        let screen = keep();
+        assert!(
+            screen.contains(&format!("session {first} is still working")),
+            "{screen}"
+        );
+        assert_eq!(before, snapshot(&sandbox.project));
+        assert_eq!(sandbox.sessions()[0].state, State::Pending);
+
+        fs::write(sandbox.root.join("stop"), "").unwrap();
+        let _ = other.wait();
+        sleep(Duration::from_millis(300));
+        let screen = keep();
+        assert!(screen.contains("Kept the changes"), "{screen}");
+        assert_eq!(read(&sandbox, "sub/file"), "agent\n");
+    }
+}
+
+#[test]
+fn a_session_elsewhere_does_not_matter() {
+    let sandbox = Sandbox::new("elsewhere");
+    let neighbour = sandbox.project.with_file_name("shop-2");
+    fs::create_dir(&neighbour).unwrap();
+    let mut other = start_agent(&sandbox, "../shop-2");
+    let output = sandbox.run("echo agent > old.txt");
+    assert!(
+        !text(&output.stderr).contains("warning"),
+        "{}",
+        text(&output.stderr)
+    );
+    assert!(answer(&sandbox, "keep\n").contains("Kept the changes"));
+    fs::write(sandbox.root.join("stop"), "").unwrap();
+    assert!(other.wait().unwrap().success());
+}
+
 #[test]
 fn a_killed_keep_is_finished_by_a_review() {
     // Files change in the order 0, 10, 100 and so on, first the edited ones and

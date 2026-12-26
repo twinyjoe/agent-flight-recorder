@@ -65,6 +65,11 @@ pub enum Error {
     TwoVersions { path: PathBuf, other: PathBuf },
     #[error("keeping session {0} was interrupted; run `recorder review {0}` before a new session")]
     KeepInterrupted(String),
+    #[error(
+        "session {0} is still working on the same files; nothing was kept, and your files have \
+         not changed. Keep this session after that one has ended"
+    )]
+    ProjectInUse(String),
     #[error("could not find a free session ID")]
     NoFreeId,
     #[error("{} is the root of the file system, which cannot be recorded", crate::display::path(.0))]

@@ -122,6 +122,12 @@ pub struct Meta {
 }
 
 impl Meta {
+    /// Whether the session's project is this directory, or one contains the other.
+    pub fn overlaps(&self, project: &Path) -> bool {
+        let own = Path::new(&self.project.0);
+        own.starts_with(project) || project.starts_with(own)
+    }
+
     /// Whether the computer restarted before the end of the session was saved.
     /// What the agent wrote last may then be missing or empty.
     pub fn was_cut_off_by_restart(&self) -> bool {
@@ -229,6 +235,17 @@ impl Store {
             }
         }
         Err(Error::NoFreeId)
+    }
+
+    /// Refuses a new session while a keep changes the same files, or has stopped
+    /// halfway.
+    pub(crate) fn check_no_keep(&self, project: &Path) -> Result<()> {
+        for session in self.list()?.into_iter().flatten() {
+            if session.meta.state == State::Applying && session.meta.overlaps(project) {
+                return Err(Error::KeepInterrupted(session.meta.id));
+            }
+        }
+        Ok(())
     }
 
     /// Removes what interrupted recorders left behind: the data of finished
@@ -441,6 +458,27 @@ impl Session {
             }
             result => result.and_then(|()| self.remove_data()),
         }
+    }
+
+    /// Refuses a keep while another session uses the same files. An overlay does
+    /// not support changes below it, so that agent could see mixed files.
+    pub(crate) fn check_alone(&self) -> Result<()> {
+        let store = Store {
+            sessions: self.dir.parent().unwrap_or(&self.dir).to_owned(),
+        };
+        let project = Path::new(&self.meta.project.0);
+        for other in store.list()?.into_iter().flatten() {
+            let busy = match other.meta.state {
+                // Without its recorder, the agent itself may still be running.
+                State::Running => other.in_use || !run::processes_in(&other.meta.id).is_empty(),
+                State::Applying => true,
+                State::Pending | State::Kept | State::Discarded => false,
+            };
+            if busy && other.meta.id != self.meta.id && other.meta.overlaps(project) {
+                return Err(Error::ProjectInUse(other.meta.id));
+            }
+        }
+        Ok(())
     }
 
     /// Writes the changes to the project, or finishes a keep that was

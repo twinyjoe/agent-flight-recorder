@@ -72,6 +72,7 @@ impl Reason {
 /// `confirmed`, conflicts that the user can decide on do not stop it.
 pub(crate) fn keep(session: &mut Session, confirmed: bool) -> Result<Outcome> {
     session.recover()?;
+    session.check_alone()?;
     let (mut keep, special) = match session.meta().state {
         State::Applying => (Keep::resume(session)?, Vec::new()),
         State::Pending => match Keep::plan(session, confirmed)? {
@@ -247,10 +248,13 @@ impl Keep {
         keep.journal = Journal::create(session.dir(), known, parents, steps)?;
         checkpoint()?;
         session.set_state(State::Applying)?;
-        let created = checkpoint().and_then(|()| {
-            mkdirat(&keep.project, keep.stage_name.as_c_str(), Mode::S_IRWXU)
-                .map_err(keep.at("create", stage::name_path(&keep.stage_name)))
-        });
+        // Again, for a session that started since. It checks for this one too.
+        let created = checkpoint()
+            .and_then(|()| session.check_alone())
+            .and_then(|()| {
+                mkdirat(&keep.project, keep.stage_name.as_c_str(), Mode::S_IRWXU)
+                    .map_err(keep.at("create", stage::name_path(&keep.stage_name)))
+            });
         if let Err(error) = created {
             // Whatever is there was made by somebody else.
             session.set_state(State::Pending)?;

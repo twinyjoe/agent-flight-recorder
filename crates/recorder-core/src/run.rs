@@ -52,6 +52,12 @@ pub fn run(
     mut notify: impl FnMut(Notice),
 ) -> Result<Session> {
     let mut session = store.create(command, project)?;
+    // Checked again now that a keep can see this session, so that neither can
+    // miss the other.
+    if let Err(error) = store.check_no_keep(project) {
+        session.remove_unstarted(store)?;
+        return Err(error);
+    }
     let terminal = Terminal::save();
     let (agent, signals) = match start(&session, project, command, started) {
         Ok(started) => started,

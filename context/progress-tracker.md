@@ -31,7 +31,8 @@ Each one is small and throwaway. Its result goes into `architecture.md`.
 - [x] Discard
 - [x] Keep, with conflict check and journal
 - [x] Recover a session after a crash
-- [ ] A real Claude Code session, discarded and kept, on a temporary project
+- [x] A real Claude Code session, discarded and kept, on a temporary project
+- [ ] The same with Claude Code's Edit and Write tools
 
 ## M2: command log
 
@@ -88,6 +89,7 @@ Joe confirmed the four main ones on 2026-12-26; they are under Decisions. These 
 
 ## Log
 
+- 2026-12-26: Joe ran two real Claude Code 2.1.358 sessions through `recorder` on a temporary Git project and discarded one and kept the other. The kept repository was intact, with every requested change, and nothing from the discarded session. They overlapped, so a file-by-file comparison with Claude's view was not possible. Claude used only shell commands, so its Edit and Write tools are still untested. Following from that, keep now refuses while another session uses the same files, and `recorder run` warns.
 - 2026-12-26: M1 step 6, first half: crash tests for whole sessions. They led to three changes: captured files are flushed before a session is pending, a restart during a session is pointed out, and a session that filled the disk can be discarded. The real session is still to do.
 - 2026-12-26: M1 step 5 done: keep. Changed from the plan: a keep that fails puts everything back, and a changed folder mode asks instead of blocking. Joe approved skipping pipes and sockets, and refusing when something cannot be read. Also fixed the change list, which missed deletions in recreated folders.
 - 2026-12-26: M1 step 4 done: discard, closing of empty sessions, and cleanup after an interrupted recorder. Joe approved closing empty sessions.

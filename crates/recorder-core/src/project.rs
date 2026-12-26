@@ -18,6 +18,8 @@ pub enum Warning {
     GitDataOutside(PathBuf),
     /// The agent cannot change this file, because another user owns it.
     OtherOwner(PathBuf),
+    /// Another session works on the same files right now.
+    AlreadyRunning(String),
     /// An earlier session for the project still waits for a decision.
     AlreadyPending(String),
 }
@@ -36,11 +38,7 @@ pub fn check(store: &Store, directory: &Path) -> Result<PathBuf> {
     if access(&project, AccessFlags::W_OK | AccessFlags::X_OK).is_err() {
         return Err(Error::ProjectNotWritable(project));
     }
-    for session in store.list()?.into_iter().flatten() {
-        if session.meta.state == State::Applying && Path::new(&session.meta.project.0) == project {
-            return Err(Error::KeepInterrupted(session.meta.id));
-        }
-    }
+    store.check_no_keep(&project)?;
     Ok(project)
 }
 
@@ -63,7 +61,10 @@ pub fn warnings(store: &Store, project: &Path) -> Result<Vec<Warning>> {
         }
     }
     for session in store.list()?.into_iter().flatten() {
-        if session.state() == State::Pending && Path::new(&session.meta.project.0) == project {
+        if session.state() == State::Running && session.meta.overlaps(project) {
+            warnings.push(Warning::AlreadyRunning(session.meta.id));
+        } else if session.state() == State::Pending && Path::new(&session.meta.project.0) == project
+        {
             warnings.push(Warning::AlreadyPending(session.meta.id));
         }
     }

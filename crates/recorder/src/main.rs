@@ -303,6 +303,10 @@ fn describe(warning: &Warning) -> String {
             "{} belongs to another user, so the command cannot change it.",
             display::path(path)
         ),
+        Warning::AlreadyRunning(id) => format!(
+            "session {id} is working on the same files right now. The two sessions do not see \
+             each other's changes, and you can keep one only after the other has ended."
+        ),
         Warning::AlreadyPending(id) => format!(
             "session {id} for this project is still pending. The new session does not contain \
              its changes."
