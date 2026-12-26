@@ -4,7 +4,7 @@ Last updated: 2026-12-26
 
 ## Now
 
-**Phase:** M0. The machine check, the repository, the overlay spike and Claude Code in the overlay are done. Joe builds locally with Claude Code on the Linux Lite machine. Next: the eBPF spike.
+**Phase:** M0 is done: every spike works on Joe's machine. Joe builds locally with Claude Code on the Linux Lite machine. Next: M1, file capture.
 
 - [x] Check existing tools: [comparison](https://claude.ai/artifact/WUW94ai5mh3TxZhp5VF8ES)
 - [x] Joe chose the direction: keep the original plan
@@ -20,8 +20,8 @@ Each one is small and throwaway. Its result goes into `architecture.md`.
 - [x] Unprivileged overlayfs captures changes and leaves the real directory alone (kernel 6.18, ext4, non-root)
 - [x] The same overlay result on Joe's machine (kernel 6.8), from our own binary: `spikes/overlay/`
 - [x] Real Claude Code works in the user namespace with the overlay over its project, on Joe's machine through the spike
-- [ ] An Aya helper with only `CAP_BPF` and `CAP_PERFMON` records exec with arguments and working directory
-- [ ] That helper loses no events during a large parallel build
+- [x] An Aya helper with only `CAP_BPF` and `CAP_PERFMON` records exec with arguments and working directory
+- [x] That helper loses no events during a large parallel build
 
 ## M1: file capture
 
@@ -64,6 +64,7 @@ Each one is small and throwaway. Its result goes into `architecture.md`.
 | 2026-12-26 | Keep or discard applies to the whole session, not per file | Joe |
 | 2026-12-26 | Landlock comes after the MVP | Joe |
 | 2026-12-26 | Command logging uses a helper installed with `sudo`, again after each helper update | Joe |
+| 2026-12-26 | Licence: `MIT OR Apache-2.0`; kernel-side eBPF code `MIT OR GPL-2.0`, declared as `Dual MIT/GPL` | Joe |
 | 2026-12-26 | MVP accepts that direct renames of existing directories fail with `EXDEV` in the overlay, and tells users | Joe |
 
 ## Assumptions to confirm
@@ -79,12 +80,14 @@ Joe confirmed the four main ones on 2026-12-26; they are under Decisions. These 
 
 ## Open questions
 
-- Final name and licence?
+- Final name?
 - How long are finished sessions kept?
 - In M4, how should Claude Code's own Bash sandbox and `~/.claude.json` be handled under Landlock?
 
 ## Log
 
+- 2026-12-26: Joe had the project published at https://github.com/twinyjoe/agent-flight-recorder (public). Commits use the GitHub no-reply address.
+- 2026-12-26: eBPF spike in `spikes/exec/` works with `CAP_BPF` and `CAP_PERFMON` only, and lost no events. M0 is done.
 - 2026-12-26: A real Claude Code session ran in the overlay. The real project was unchanged and every change was captured.
 - 2026-12-26: Overlay spike works on kernel 6.8. Direct renames of existing directories fail with `EXDEV`.
 - 2026-12-26: Local Git repository created on branch `main`, with no remote. Joe approved installing nightly Rust and `bpf-linker`.

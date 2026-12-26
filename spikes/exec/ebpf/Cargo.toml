@@ -1,0 +1,25 @@
+[package]
+name = "exec-spike-ebpf"
+version = "0.0.0"
+edition = "2024"
+license = "MIT OR GPL-2.0-only"
+publish = false
+
+[dependencies]
+aya-ebpf = "0.3.0"
+
+[[bin]]
+name = "exec-spike-ebpf"
+path = "src/main.rs"
+test = false
+bench = false
+
+[profile.dev]
+panic = "abort"
+
+[profile.release]
+panic = "abort"
+codegen-units = 1
+debug = 2
+
+[workspace]

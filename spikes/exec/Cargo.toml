@@ -1,0 +1,14 @@
+[package]
+name = "exec-spike"
+version = "0.0.0"
+edition = "2024"
+license = "MIT OR Apache-2.0"
+publish = false
+description = "Throwaway M0 experiment: record the commands of one process tree with eBPF"
+
+[dependencies]
+aya = "0.16.0"
+nix = { version = "0.32.0", features = ["poll", "process", "signal"] }
+
+# Keeps this spike out of any future workspace.
+[workspace]

@@ -84,7 +84,20 @@ Delete the session's upper and work directories. The project is not touched. The
 - Programs attach to process `fork`, `exec` and `exit`. A BPF map holds the tracked PIDs: the child is added first, `fork` adds descendants, `exit` removes them. No cgroup setup is needed.
 - `exec` records PID, parent PID, time, executable path and arguments; `exit` records status. Working directory is read at `exec`.
 - Events go through a ring buffer. The kernel side counts events it could not write, and the count is stored in the log. Long argument lists are truncated and flagged.
-- **[A]** Use BTF tracepoints, so the helper does not need access to tracefs. Requires a kernel built with BTF.
+- Use BTF tracepoints, so the helper does not need access to tracefs. Requires a kernel built with BTF.
+- Rust eBPF programs cannot use CO-RE relocations, so they do not adapt to a kernel's struct layout by themselves. The loader reads the field offsets it needs from `/sys/kernel/btf/vmlinux` at start and passes them in as read-only globals. If a field is missing, it stops and says which.
+- The working directory is built by walking up the directory entries and across mounts, inside the kernel program. The helper function that returns a path is not allowed in these tracepoints.
+
+### M0 eBPF spike
+
+`spikes/exec/`, run on 2026-12-26 on Joe's machine (kernel 6.8) with `aya` 0.16.0 and `aya-ebpf` 0.3.0. `spikes/exec/check.py` repeats it.
+
+- `CAP_BPF` and `CAP_PERFMON` are enough to load, attach and read. All capabilities can be dropped once attached, before the command starts.
+- Arguments, working directory, parent and exit status were correct for odd arguments, deep and non-ASCII folders, scripts, commands started from threads, a detached grandchild, death by signal, and a command inside the overlay spike. Processes outside the tree were not recorded.
+- No events were lost with a 16 MiB ring buffer: 20,003 of 20,003 commands in a flood of short processes, and 3,602 of 3,602 in a `make -j16` build of 1,200 files.
+- Spare room: 4,000 short commands lost nothing with 256 KiB and lost 368 events with 64 KiB. With a 4 KiB buffer, the lost count matched the missing events exactly.
+- Cost: about 1.1 s once, for start and stop in a debug build, and under 0.1 ms per command. M2 should find out where the 1.1 s goes.
+- Limits in the spike: arguments are cut at 16 KiB and the working directory at about 1.8 KB or 64 levels, both flagged. Failed `exec` calls are not recorded.
 
 ### Privileges
 
@@ -100,7 +113,7 @@ sudo install -o root -g root -m 0755 recorder-bpf /usr/local/libexec/recorder-bp
 sudo setcap cap_bpf,cap_perfmon+ep /usr/local/libexec/recorder-bpf
 ```
 
-`recorder` starts the helper at the beginning of each session, before the user namespace is created, and it exits when the session ends. There is no background service. That two capabilities are enough is not tested yet; M0 checks it.
+`recorder` starts the helper at the beginning of each session, before the user namespace is created, and it exits when the session ends. There is no background service. The M0 spike confirmed that these two capabilities are enough on kernel 6.8.
 
 If the helper is missing or cannot load, `recorder run` stops with the reason and the fix. **[A]** `--no-commands` continues with file capture only.
 
