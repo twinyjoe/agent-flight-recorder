@@ -1,14 +1,16 @@
 //! The `recorder` command.
 
-use std::ffi::OsStr;
+use std::ffi::{OsStr, OsString};
 use std::io::{self, Write};
 use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 use std::time::Duration;
 
 use clap::{Parser, Subcommand};
-use recorder_core::display;
+use recorder_core::project::{self, Warning};
+use recorder_core::run::{self, Notice};
 use recorder_core::session::{Store, Summary};
+use recorder_core::{Error, display};
 
 /// Record what an AI coding agent does, then keep or discard its file changes.
 #[derive(Parser)]
@@ -20,6 +22,12 @@ struct Cli {
 
 #[derive(Subcommand)]
 enum Command {
+    /// Run a command in the current directory and capture its file changes
+    Run {
+        /// The command and its arguments
+        #[arg(required = true, trailing_var_arg = true, allow_hyphen_values = true)]
+        command: Vec<OsString>,
+    },
     /// List sessions and their state
     List,
 }
@@ -27,14 +35,77 @@ enum Command {
 fn main() -> ExitCode {
     let cli = Cli::parse();
     let result = match cli.command {
-        Command::List => list(),
+        Command::Run { command } => run(&command),
+        Command::List => list().map(|()| ExitCode::SUCCESS),
     };
-    match result {
-        Ok(()) => ExitCode::SUCCESS,
-        Err(error) => {
-            eprintln!("recorder: {error:#}");
-            ExitCode::FAILURE
+    result.unwrap_or_else(|error| {
+        eprintln!("recorder: {error:#}");
+        failure_code(&error)
+    })
+}
+
+/// Like `env` and similar tools, `run` uses codes that commands rarely use, so
+/// that its own failures can be told apart from the agent's.
+fn failure_code(error: &anyhow::Error) -> ExitCode {
+    match error.downcast_ref() {
+        Some(Error::Start { source, .. }) if source.kind() == io::ErrorKind::NotFound => {
+            ExitCode::from(127)
         }
+        Some(Error::Start { .. }) => ExitCode::from(126),
+        _ => ExitCode::from(125),
+    }
+}
+
+fn run(command: &[OsString]) -> anyhow::Result<ExitCode> {
+    let store = Store::open(&Store::default_root()?)?;
+    let project = project::check(&store, Path::new("."))?;
+    for warning in project::warnings(&store, &project)? {
+        eprintln!("recorder: warning: {}", describe(&warning));
+    }
+    let shown = short_path(&project, std::env::home_dir());
+    let session = run::run(
+        &store,
+        &project,
+        command,
+        |session| {
+            eprintln!(
+                "recorder: recording session {} in {shown}. Your files change only if you keep \
+                 them. Commands are not recorded yet.",
+                session.meta().id
+            );
+        },
+        |notice| match notice {
+            Notice::StillRunning(count) => eprintln!(
+                "recorder: the command has ended, but {count} of its processes are still \
+                 running. Waiting for them. Press Ctrl-C to stop them."
+            ),
+            Notice::Stopping => eprintln!("recorder: stopping the remaining processes."),
+        },
+    )?;
+    eprintln!(
+        "recorder: session {} is pending. Your files have not changed. Keep and discard are not \
+         built yet; the changes are in {}",
+        session.meta().id,
+        short_path(&session.upper(), std::env::home_dir()),
+    );
+    Ok(ExitCode::from(session.meta().exit_code.unwrap_or(125)))
+}
+
+fn describe(warning: &Warning) -> String {
+    match warning {
+        Warning::GitDataOutside(path) => format!(
+            "this project's Git data is in {}, outside the project. Commits and other Git \
+             changes happen there at once and cannot be discarded.",
+            display::path(path)
+        ),
+        Warning::OtherOwner(path) => format!(
+            "{} belongs to another user, so the command cannot change it.",
+            display::path(path)
+        ),
+        Warning::AlreadyPending(id) => format!(
+            "session {id} for this project is still pending. The new session does not contain \
+             its changes."
+        ),
     }
 }
 

@@ -26,7 +26,7 @@ Each one is small and throwaway. Its result goes into `architecture.md`.
 ## M1: file capture
 
 - [x] Workspace, CI and session directory
-- [ ] `recorder run` with the overlay
+- [x] `recorder run` with the overlay
 - [ ] Change list from the upper directory
 - [ ] Discard
 - [ ] Keep, with conflict check and journal
@@ -87,6 +87,7 @@ Joe confirmed the four main ones on 2026-12-26; they are under Decisions. These 
 
 ## Log
 
+- 2026-12-26: M1 step 2 done: `recorder run` captures changes and leaves the session pending. Tests found and fixed two bugs: a half-created session looked damaged to others, and `recorder` suspended itself twice after Ctrl-Z.
 - 2026-12-26: M1 step 1 done: workspace, session storage, `recorder list` and CI.
 - 2026-12-26: M1 plan written after testing the open points on kernel 6.8.
 - 2026-12-26: Joe had the project published at https://github.com/twinyjoe/agent-flight-recorder (public). Commits use the GitHub no-reply address.

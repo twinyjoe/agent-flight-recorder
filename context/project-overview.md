@@ -47,6 +47,7 @@ One command: `recorder run claude`
 - Discard undoes file changes in the project directory only. It cannot undo a `git push`, a database write, an API call or anything else that left the directory.
 - This is a recorder with an undo step, not a security boundary against a hostile program. An agent that asks a process outside its tree to act for it, such as the Docker daemon, is not captured.
 - Inside a session, programs that rename an existing project directory directly, such as `git mv <dir>`, fail with "Invalid cross-device link". Plain `mv` works.
+- `sudo` and similar programs do not get root rights inside a session.
 - While a session runs, the user's editor and other terminals still see the original files. The agent's changes appear there only after keep.
 
 ## Milestones

@@ -37,6 +37,34 @@ pub enum Error {
     InUse(String),
     #[error("could not find a free session ID")]
     NoFreeId,
+    #[error("{} is the root of the file system, which cannot be recorded", crate::display::path(.0))]
+    ProjectIsRoot(PathBuf),
+    #[error(
+        "{} contains the recorder's own data in {}; start it in a project directory instead",
+        crate::display::path(.project),
+        crate::display::path(.state)
+    )]
+    ProjectOverlapsState { project: PathBuf, state: PathBuf },
+    #[error("you cannot write to {}", crate::display::path(.0))]
+    ProjectNotWritable(PathBuf),
+    #[error("the paths of the project and the session are too long to mount")]
+    PathsTooLong,
+    #[error("could not {step}{}", .hint.map(|hint| format!(" ({hint})")).unwrap_or_default())]
+    Overlay {
+        step: &'static str,
+        hint: Option<&'static str>,
+        source: io::Error,
+    },
+    #[error("could not start {}", crate::display::escape(.program))]
+    Start {
+        program: std::ffi::OsString,
+        source: io::Error,
+    },
+    #[error("could not {action}")]
+    Process {
+        action: &'static str,
+        source: nix::Error,
+    },
     #[error("a session cannot change from {from} to {to}")]
     Transition { from: State, to: State },
 }

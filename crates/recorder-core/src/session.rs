@@ -4,7 +4,7 @@ use std::ffi::{OsStr, OsString};
 use std::fmt;
 use std::fs::{self, DirBuilder, File, OpenOptions, TryLockError};
 use std::io::{self, Read, Write};
-use std::os::unix::fs::{DirBuilderExt, MetadataExt, OpenOptionsExt};
+use std::os::unix::fs::{DirBuilderExt, MetadataExt, OpenOptionsExt, PermissionsExt};
 use std::path::{Path, PathBuf};
 use std::time::{Duration, SystemTime};
 
@@ -18,6 +18,8 @@ pub const FORMAT_VERSION: u32 = 1;
 const META: &str = "meta.json";
 const META_TEMPORARY: &str = "meta.json.new";
 const LOCK: &str = "lock";
+const UPPER: &str = "upper";
+const WORK: &str = "work";
 const ID_ATTEMPTS: u32 = 100;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -72,6 +74,16 @@ impl Timestamp {
         }
     }
 
+    pub fn now() -> Self {
+        let now = SystemTime::now()
+            .duration_since(SystemTime::UNIX_EPOCH)
+            .unwrap_or_default();
+        Self {
+            seconds: i64::try_from(now.as_secs()).unwrap_or(i64::MAX),
+            nanoseconds: i64::from(now.subsec_nanos()),
+        }
+    }
+
     /// Time passed since then, or zero if the clock was set back.
     pub fn age(self) -> Duration {
         let since_epoch = Duration::new(
@@ -93,6 +105,11 @@ pub struct Meta {
     pub command: Vec<RawText>,
     pub project: RawText,
     pub started_at: Timestamp,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub ended_at: Option<Timestamp>,
+    /// The agent's exit status, as a shell would report it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub exit_code: Option<u8>,
     pub state: State,
 }
 
@@ -138,10 +155,21 @@ impl Store {
         Ok(Self { sessions })
     }
 
-    /// Creates a session in the `running` state and locks it.
+    /// The directory that holds the sessions.
+    pub fn path(&self) -> &Path {
+        &self.sessions
+    }
+
+    /// Creates a session in the `running` state and locks it. It is prepared
+    /// under another name, so that nobody sees it half finished.
     pub fn create(&self, command: &[OsString], project: &Path) -> Result<Session> {
-        let (id, dir) = self.create_directory()?;
-        let path = dir.join(LOCK);
+        let mut id = random_id()?;
+        let hidden = self.hidden(&id);
+        DirBuilder::new()
+            .mode(0o700)
+            .create(&hidden)
+            .context("create", &hidden)?;
+        let path = hidden.join(LOCK);
         let lock = OpenOptions::new()
             .write(true)
             .create_new(true)
@@ -150,20 +178,38 @@ impl Store {
             .context("create", &path)?;
         lock_file(&lock, &id, &path)?;
         let started_at = Timestamp::changed(&lock.metadata().context("read", &path)?);
-        let session = Session {
-            meta: Meta {
+        for _ in 0..ID_ATTEMPTS {
+            let meta = Meta {
                 format_version: FORMAT_VERSION,
-                id,
+                id: id.clone(),
                 command: command.iter().map(RawText::from).collect(),
                 project: project.into(),
                 started_at,
+                ended_at: None,
+                exit_code: None,
                 state: State::Running,
-            },
-            dir,
-            _lock: lock,
-        };
-        write_meta(&session.dir, &session.meta)?;
-        Ok(session)
+            };
+            write_meta(&hidden, &meta)?;
+            let dir = self.sessions.join(&id);
+            // Fails if the ID is taken, because no session directory is empty.
+            match fs::rename(&hidden, &dir) {
+                Ok(()) => {
+                    return Ok(Session {
+                        dir,
+                        meta,
+                        _lock: lock,
+                    });
+                }
+                Err(e) if is_taken(&e) => id = random_id()?,
+                Err(e) => return Err(e).context("create", &dir),
+            }
+        }
+        Err(Error::NoFreeId)
+    }
+
+    /// A name that [`Store::list`] skips.
+    fn hidden(&self, id: &str) -> PathBuf {
+        self.sessions.join(format!(".{id}-{}", std::process::id()))
     }
 
     /// Opens a session to work on it. Fails if another recorder has it open.
@@ -202,24 +248,13 @@ impl Store {
             }
             match summary(&entry.path()) {
                 Ok(summary) => good.push(summary),
+                // Removed since the directory was read.
+                Err(_) if !entry.path().exists() => {}
                 Err(error) => bad.push(Err(error)),
             }
         }
         good.sort_by_key(|summary| std::cmp::Reverse(summary.meta.started_at));
         Ok(good.into_iter().map(Ok).chain(bad).collect())
-    }
-
-    fn create_directory(&self) -> Result<(String, PathBuf)> {
-        for _ in 0..ID_ATTEMPTS {
-            let id = random_id()?;
-            let dir = self.sessions.join(&id);
-            match DirBuilder::new().mode(0o700).create(&dir) {
-                Ok(()) => return Ok((id, dir)),
-                Err(e) if e.kind() == io::ErrorKind::AlreadyExists => {}
-                Err(e) => return Err(e).context("create", &dir),
-            }
-        }
-        Err(Error::NoFreeId)
     }
 }
 
@@ -239,6 +274,50 @@ impl Session {
 
     pub fn dir(&self) -> &Path {
         &self.dir
+    }
+
+    /// Where the agent's changes are collected.
+    pub fn upper(&self) -> PathBuf {
+        self.dir.join(UPPER)
+    }
+
+    pub(crate) fn work(&self) -> PathBuf {
+        self.dir.join(WORK)
+    }
+
+    /// Creates the overlay's directories. The upper one stands in for the
+    /// project directory itself, so it needs the same mode.
+    pub(crate) fn create_overlay_directories(&self, project: &Path) -> Result<()> {
+        let mode = fs::metadata(project).context("read", project)?.mode() & 0o7777;
+        for (path, mode) in [(self.upper(), mode), (self.work(), 0o700)] {
+            fs::create_dir(&path).context("create", &path)?;
+            let permissions = fs::Permissions::from_mode(mode);
+            fs::set_permissions(&path, permissions).context("set the mode of", &path)?;
+        }
+        Ok(())
+    }
+
+    /// Removes a session whose agent never started. Every removal here fails on
+    /// a directory that is not empty, so it cannot delete captured changes.
+    pub(crate) fn remove_unstarted(mut self, store: &Store) -> Result<()> {
+        let hidden = store.hidden(&self.meta.id);
+        fs::rename(&self.dir, &hidden).context("remove", &self.dir)?;
+        self.dir = hidden;
+        let work = self.work();
+        for path in [work.join("work"), work, self.upper()] {
+            ignore_missing(fs::remove_dir(&path)).context("remove", &path)?;
+        }
+        for path in [self.dir.join(META), self.dir.join(LOCK)] {
+            ignore_missing(fs::remove_file(&path)).context("remove", &path)?;
+        }
+        fs::remove_dir(&self.dir).context("remove", &self.dir)
+    }
+
+    /// Records the end of the agent. The session now waits for a decision.
+    pub(crate) fn finish(&mut self, exit_code: u8) -> Result<()> {
+        self.meta.ended_at = Some(Timestamp::now());
+        self.meta.exit_code = Some(exit_code);
+        self.set_state(State::Pending)
     }
 
     /// Changes the state on disk first, so a failure leaves both unchanged.
@@ -262,6 +341,20 @@ fn default_root(state_home: Option<OsString>, home: Option<OsString>) -> Result<
         .or_else(|| absolute(home).map(|home| home.join(".local/state")))
         .map(|state| state.join("recorder"))
         .ok_or(Error::NoStateDirectory)
+}
+
+fn is_taken(error: &io::Error) -> bool {
+    matches!(
+        error.kind(),
+        io::ErrorKind::AlreadyExists | io::ErrorKind::DirectoryNotEmpty
+    )
+}
+
+fn ignore_missing(result: io::Result<()>) -> io::Result<()> {
+    match result {
+        Err(e) if e.kind() == io::ErrorKind::NotFound => Ok(()),
+        result => result,
+    }
 }
 
 /// Four hexadecimal digits: short enough to type.
@@ -353,7 +446,6 @@ fn write_meta(dir: &Path, meta: &Meta) -> Result<()> {
 #[cfg(test)]
 mod tests {
     use std::os::unix::ffi::OsStrExt;
-    use std::os::unix::fs::PermissionsExt;
     use std::sync::atomic::{AtomicU32, Ordering};
 
     use super::*;
@@ -430,6 +522,30 @@ mod tests {
         assert!(matches!(test.store.session(&id), Err(Error::InUse(_))));
         drop(session);
         assert!(test.store.session(&id).is_ok());
+    }
+
+    #[test]
+    fn others_never_see_a_half_created_session() {
+        let test = TestStore::new();
+        let done = std::sync::atomic::AtomicBool::new(false);
+        std::thread::scope(|scope| {
+            let reader = scope.spawn(|| {
+                let mut lists = 0;
+                while !done.load(Ordering::Relaxed) {
+                    for session in test.store.list().unwrap() {
+                        session.unwrap();
+                    }
+                    lists += 1;
+                }
+                lists
+            });
+            for _ in 0..20 {
+                test.create().remove_unstarted(&test.store).unwrap();
+            }
+            done.store(true, Ordering::Relaxed);
+            assert!(reader.join().unwrap() > 20);
+        });
+        assert_eq!(fs::read_dir(test.store.path()).unwrap().count(), 0);
     }
 
     #[test]

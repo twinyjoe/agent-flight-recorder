@@ -25,7 +25,9 @@ recorder: recording session 7f3a in ~/code/shop. Your files change only if you k
 recorder: kept 12 changes in ~/code/shop.
 ```
 
-It exits with the agent's exit status, unless `recorder` itself fails.
+It exits with the agent's exit status, or 128 plus the signal number. If `recorder` itself fails, the status is 125; if the command cannot be started, 126, or 127 when it does not exist.
+
+`recorder` also speaks when it must: warnings before the agent starts, and after it ends, if some of its processes are still running.
 
 ## Review screen
 

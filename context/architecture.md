@@ -22,13 +22,20 @@ recorder run claude
 
 The child waits in step 3 so that no command runs before recording is active.
 
-The system check in step 1 tries an unprivileged user namespace with a small test overlay, and checks for BTF and the helper. A failure is reported with its fix before the agent starts, never halfway through.
+The mount in step 3 is itself the check that the system supports overlays: it happens before the agent starts, and on the real project. If it fails, `recorder` names the step and the likely cause, and removes the empty session. M2 adds a check for BTF and the helper to step 1.
+
+"The process tree has ended" is known without eBPF: `recorder` is a child subreaper, so processes that the agent detaches become its own children. It waits for them, and Ctrl-C then stops them.
+
+Terminal signals: Ctrl-C and Ctrl-\ belong to the agent, and `recorder` ignores them while it runs. If the agent suspends itself, `recorder` suspends too, so that the user's shell takes over.
 
 ## File capture: overlayfs
 
 - `lowerdir` is the real project, `upperdir` collects changes, and the overlay is mounted **over the project path itself** inside a private mount namespace. The agent sees the usual path; nothing outside the namespace sees the mount.
 - No root needed. An unprivileged user and mount namespace plus the `userxattr` mount option works. Tested: creates, edits, deletes and directory replacement landed in `upperdir` and the real directory was unchanged.
 - `upperdir` and `workdir` must be on the same filesystem ([kernel docs](https://docs.kernel.org/filesystems/overlayfs.html)). They may be on a different one from the project. The upper filesystem cannot be NFS.
+- `upperdir` stands in for the project directory itself, so it gets the project's mode.
+- In the mount options, `\`, `,` and `:` in paths are escaped with `\`. The options must fit in 4095 bytes, because `mount` silently cuts them off there.
+- Mounts made outside during a session stay visible inside, but not the reverse.
 - Leave `metacopy`, `redirect_dir` and `volatile` off. They complicate reading the upper directory or weaken crash recovery. `redirect_dir=on` is not available to us anyway: kernel 6.8 refuses the mount without root.
 - Map the user to their own ID, not to root. The command then sees the usual user, and `exec` drops the namespace capabilities used for mounting.
 
@@ -152,7 +159,7 @@ upper/  work/   overlay directories, removed after keep or discard
 journal.jsonl   progress of a keep
 ```
 
-A session ID is four hexadecimal digits. `meta.json` is replaced in one step and flushed, so a crash leaves the old or the new version. A path or argument that is not UTF-8 is stored as `{"bytes": [...]}`.
+A session ID is four hexadecimal digits. A session is prepared under a hidden name and renamed when complete, so others never see it half finished. `meta.json` is replaced in one step and flushed, so a crash leaves the old or the new version. A path or argument that is not UTF-8 is stored as `{"bytes": [...]}`.
 
 Session states: `running`, `pending` (awaiting a choice), `applying`, `kept`, `discarded`. A `running` session with no live process is treated as `pending`.
 
@@ -190,7 +197,8 @@ M0 machine check, 2026-12-26, on that machine:
 
 - **Ubuntu 23.10 and later** restrict unprivileged user namespaces through AppArmor ([Ubuntu](https://ubuntu.com/blog/ubuntu-23-10-restricted-unprivileged-user-namespaces)), so M1 needs an AppArmor profile on systems where that is active. Joe's machine runs Linux Lite, which is built on Ubuntu LTS: 8.0 is based on 26.04 ([release](https://ubuntuhandbook.org/index.php/2026/06/linux-lite-8-0-released/)), 7.x on 24.04, 6.x on 22.04. On Joe's machine (7.4), `unshare -Urm true` succeeds, so no profile should be needed there. The M0 overlay spike confirmed it for our own binary with a real overlay mount. Detect it and explain; do not tell users to disable the restriction system-wide.
 - **Files owned by another user** inside the project cannot be copied up, because only the user's own ID is mapped in the namespace.
-- **Git worktrees and submodules** can keep their Git data outside the project directory, where it is not captured. Detect and warn.
+- **Git data outside the project** is not captured, so commits happen there at once. This applies to worktrees, submodules, and a project that is a subdirectory of its repository. `recorder run` warns.
+- **Programs that need root rights,** such as `sudo` and `passwd`, do not get them in the user namespace.
 - **Background processes** the agent leaves running keep the overlay in use. The review waits until the tree ends, with an option to stop them.
 - **Large dependency or build directories** land in `upperdir` like anything else. The review must group them.
 

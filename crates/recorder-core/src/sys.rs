@@ -1,0 +1,101 @@
+//! The only module of this crate with `unsafe` code: starting the agent, and
+//! signal settings.
+#![allow(unsafe_code)]
+
+use std::io;
+use std::os::fd::OwnedFd;
+use std::os::unix::process::CommandExt;
+use std::process::{Child, Command};
+use std::sync::atomic::{AtomicBool, Ordering};
+
+use nix::errno::Errno;
+use nix::fcntl::OFlag;
+use nix::libc;
+use nix::sys::signal::{SaFlags, SigAction, SigHandler, SigSet, Signal, sigaction};
+use nix::unistd::{pipe2, read, write};
+
+use crate::overlay::Overlay;
+
+/// Signals that the terminal sends to the agent and to this process alike.
+const KEYBOARD: [Signal; 2] = [Signal::SIGINT, Signal::SIGQUIT];
+
+/// The settings that [`ignore_keyboard_signals`] replaced.
+#[derive(Clone, Copy)]
+pub(crate) struct SavedSignals([SigAction; 2]);
+
+/// Ctrl-C belongs to the agent. This process must outlive it.
+pub(crate) fn ignore_keyboard_signals() -> nix::Result<SavedSignals> {
+    set_keyboard_signals(SigHandler::SigIgn)
+}
+
+static INTERRUPTED: AtomicBool = AtomicBool::new(false);
+
+extern "C" fn note_interrupt(_: libc::c_int) {
+    INTERRUPTED.store(true, Ordering::Relaxed);
+}
+
+/// From now on, Ctrl-C is only noted. See [`interrupted`].
+pub(crate) fn note_interrupts() -> nix::Result<()> {
+    set_keyboard_signals(SigHandler::Handler(note_interrupt)).map(drop)
+}
+
+/// Whether Ctrl-C was pressed since the last call.
+pub(crate) fn interrupted() -> bool {
+    INTERRUPTED.swap(false, Ordering::Relaxed)
+}
+
+fn set_keyboard_signals(handler: SigHandler) -> nix::Result<SavedSignals> {
+    let action = SigAction::new(handler, SaFlags::SA_RESTART, SigSet::empty());
+    let [int, quit] = KEYBOARD;
+    // SAFETY: the only handler used is `note_interrupt`, which just stores to an
+    // atomic, and that is allowed in a signal handler.
+    unsafe {
+        Ok(SavedSignals([
+            sigaction(int, &action)?,
+            sigaction(quit, &action)?,
+        ]))
+    }
+}
+
+pub(crate) enum StartError {
+    /// A step of [`Overlay::enter`] failed.
+    Overlay(u8, Errno),
+    /// The program could not be started.
+    Program(io::Error),
+}
+
+/// Starts `command` inside the overlay, with the signal settings that this
+/// process had at first.
+pub(crate) fn spawn(
+    mut command: Command,
+    overlay: Overlay,
+    signals: SavedSignals,
+) -> Result<Child, StartError> {
+    let error = |e: Errno| StartError::Program(e.into());
+    let (report, reporter): (OwnedFd, OwnedFd) = pipe2(OFlag::O_CLOEXEC).map_err(error)?;
+    let prepare = move || {
+        for (signal, action) in KEYBOARD.into_iter().zip(&signals.0) {
+            // SAFETY: restores settings that were valid in this same program.
+            unsafe { sigaction(signal, action) }?;
+        }
+        overlay.enter().map_err(|(step, errno)| {
+            // If this fails too, the error is reported without its step.
+            let _ = write(&reporter, &[step]);
+            errno.into()
+        })
+    };
+    // SAFETY: `prepare` runs between fork and exec. It only makes system calls,
+    // with everything they need allocated beforehand.
+    unsafe { command.pre_exec(prepare) };
+
+    let result = command.spawn();
+    // Closes this side's copy of `reporter`, so that reading cannot block.
+    drop(command);
+    result.map_err(|error| {
+        let mut step = [0];
+        match (read(&report, &mut step), error.raw_os_error()) {
+            (Ok(1), Some(errno)) => StartError::Overlay(step[0], Errno::from_raw(errno)),
+            _ => StartError::Program(error),
+        }
+    })
+}

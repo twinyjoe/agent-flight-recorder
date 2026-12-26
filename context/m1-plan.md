@@ -27,7 +27,7 @@ On Joe's machine, kernel 6.8, in temporary folders:
 One commit or more per step. I stop for Joe's reply after each one.
 
 1. **Workspace, CI, sessions.** *Done.* `crates/recorder` and `crates/recorder-core`. Session directory with mode 0700, `meta.json`, states, and a lock held while `recorder` runs. The spikes stay as they are.
-2. **`recorder run`.** System check, overlay, terminal and signals, waiting for the process tree, the agent's exit status. Every session ends as pending.
+2. **`recorder run`.** *Done.* System check, overlay, terminal and signals, waiting for the process tree, the agent's exit status. Every session ends as pending.
 3. **Change list.** Reads the upper directory into added, modified and deleted entries. Printed by `run`, `list` and `review`, with control characters escaped and Git-ignored folders shown as one row.
 4. **Discard.** The user types `discard`. Deletes only inside the session directory, by directory handle.
 5. **Keep.** Conflict check, journal, apply, resume. The largest step, and the only code that writes to a project.
@@ -79,4 +79,4 @@ The start time is read from a file written at the start, because file times run 
 
 - **Keep damages a project.** Main risk. Answered by the journal, swapping instead of overwriting, deleting last, and the stop-at-every-step tests. Undo after keep stays out of the MVP, so commit or back up before the first real use.
 - **Directory renames** fail inside a session, as accepted for the MVP.
-- **Very large changes,** such as a new `node_modules`, make keep slow because every file is flushed. Measure it in step 5 before optimising.
+- **Very large changes,** such as a new `node_modules`, make keep slow because every file is flushed. On Joe's disk one flush takes 40 to 160 ms, so flushing 1,000 files one by one could take over a minute. Step 5 should copy all files first and flush them together.
