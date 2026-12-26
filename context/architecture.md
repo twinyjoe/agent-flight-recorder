@@ -146,10 +146,13 @@ Facts that shape this:
 
 ```text
 meta.json       command, project path, start and end time, state, format version
+lock            held by `recorder` while it works on the session
 events.jsonl    one event per line, append-only
 upper/  work/   overlay directories, removed after keep or discard
 journal.jsonl   progress of a keep
 ```
+
+A session ID is four hexadecimal digits. `meta.json` is replaced in one step and flushed, so a crash leaves the old or the new version. A path or argument that is not UTF-8 is stored as `{"bytes": [...]}`.
 
 Session states: `running`, `pending` (awaiting a choice), `applying`, `kept`, `discarded`. A `running` session with no live process is treated as `pending`.
 

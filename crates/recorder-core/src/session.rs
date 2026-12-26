@@ -1,0 +1,537 @@
+//! Sessions on disk: one directory each, holding `meta.json` and a lock file.
+
+use std::ffi::{OsStr, OsString};
+use std::fmt;
+use std::fs::{self, DirBuilder, File, OpenOptions, TryLockError};
+use std::io::{self, Read, Write};
+use std::os::unix::fs::{DirBuilderExt, MetadataExt, OpenOptionsExt};
+use std::path::{Path, PathBuf};
+use std::time::{Duration, SystemTime};
+
+use serde::{Deserialize, Serialize};
+
+use crate::error::IoContext;
+use crate::{Error, RawText, Result};
+
+pub const FORMAT_VERSION: u32 = 1;
+
+const META: &str = "meta.json";
+const META_TEMPORARY: &str = "meta.json.new";
+const LOCK: &str = "lock";
+const ID_ATTEMPTS: u32 = 100;
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum State {
+    /// The agent is running.
+    Running,
+    /// The agent has ended, and the user has not decided yet.
+    Pending,
+    /// Keep has started changing the project.
+    Applying,
+    Kept,
+    Discarded,
+}
+
+impl State {
+    fn can_become(self, next: Self) -> bool {
+        matches!(
+            (self, next),
+            (Self::Running, Self::Pending)
+                | (Self::Pending, Self::Applying | Self::Discarded)
+                | (Self::Applying, Self::Kept)
+        )
+    }
+}
+
+impl fmt::Display for State {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.pad(match self {
+            Self::Running => "running",
+            Self::Pending => "pending",
+            Self::Applying => "applying",
+            Self::Kept => "kept",
+            Self::Discarded => "discarded",
+        })
+    }
+}
+
+/// A moment on the clock that the kernel uses for file times.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize)]
+pub struct Timestamp {
+    pub seconds: i64,
+    pub nanoseconds: i64,
+}
+
+impl Timestamp {
+    /// The last change of a file's content or attributes.
+    pub fn changed(metadata: &fs::Metadata) -> Self {
+        Self {
+            seconds: metadata.ctime(),
+            nanoseconds: metadata.ctime_nsec(),
+        }
+    }
+
+    /// Time passed since then, or zero if the clock was set back.
+    pub fn age(self) -> Duration {
+        let since_epoch = Duration::new(
+            u64::try_from(self.seconds).unwrap_or(0),
+            u32::try_from(self.nanoseconds).unwrap_or(0),
+        );
+        SystemTime::now()
+            .duration_since(SystemTime::UNIX_EPOCH + since_epoch)
+            .unwrap_or_default()
+    }
+}
+
+/// The content of `meta.json`. Unknown fields are ignored, so that a newer
+/// recorder can add some without a new format version.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Meta {
+    pub format_version: u32,
+    pub id: String,
+    pub command: Vec<RawText>,
+    pub project: RawText,
+    pub started_at: Timestamp,
+    pub state: State,
+}
+
+/// The directory that holds all sessions.
+#[derive(Debug)]
+pub struct Store {
+    sessions: PathBuf,
+}
+
+/// One line of the session list.
+#[derive(Debug)]
+pub struct Summary {
+    pub meta: Meta,
+    /// Another recorder has the session open.
+    pub in_use: bool,
+}
+
+impl Summary {
+    /// The state to show. A session that still says `running` without a recorder
+    /// was interrupted, and is waiting for a decision.
+    pub fn state(&self) -> State {
+        match self.meta.state {
+            State::Running if !self.in_use => State::Pending,
+            state => state,
+        }
+    }
+}
+
+impl Store {
+    /// `$XDG_STATE_HOME/recorder`, or `~/.local/state/recorder`.
+    pub fn default_root() -> Result<PathBuf> {
+        let variable = |name| std::env::var_os(name);
+        default_root(variable("XDG_STATE_HOME"), variable("HOME"))
+    }
+
+    pub fn open(root: &Path) -> Result<Self> {
+        let sessions = root.join("sessions");
+        DirBuilder::new()
+            .recursive(true)
+            .mode(0o700)
+            .create(&sessions)
+            .context("create", &sessions)?;
+        Ok(Self { sessions })
+    }
+
+    /// Creates a session in the `running` state and locks it.
+    pub fn create(&self, command: &[OsString], project: &Path) -> Result<Session> {
+        let (id, dir) = self.create_directory()?;
+        let path = dir.join(LOCK);
+        let lock = OpenOptions::new()
+            .write(true)
+            .create_new(true)
+            .mode(0o600)
+            .open(&path)
+            .context("create", &path)?;
+        lock_file(&lock, &id, &path)?;
+        let started_at = Timestamp::changed(&lock.metadata().context("read", &path)?);
+        let session = Session {
+            meta: Meta {
+                format_version: FORMAT_VERSION,
+                id,
+                command: command.iter().map(RawText::from).collect(),
+                project: project.into(),
+                started_at,
+                state: State::Running,
+            },
+            dir,
+            _lock: lock,
+        };
+        write_meta(&session.dir, &session.meta)?;
+        Ok(session)
+    }
+
+    /// Opens a session to work on it. Fails if another recorder has it open.
+    pub fn session(&self, id: &str) -> Result<Session> {
+        // Checked before it becomes part of a path.
+        if !is_id(OsStr::new(id)) {
+            return Err(Error::InvalidId(id.to_owned()));
+        }
+        let dir = self.sessions.join(id);
+        let path = dir.join(LOCK);
+        let lock = match File::open(&path) {
+            Err(e) if e.kind() == io::ErrorKind::NotFound && !dir.exists() => {
+                return Err(Error::NotFound(id.to_owned()));
+            }
+            result => result.context("open", &path)?,
+        };
+        lock_file(&lock, id, &path)?;
+        // Read only once locked, so that nothing changes it afterwards.
+        let meta = read_meta(&dir)?;
+        Ok(Session {
+            dir,
+            meta,
+            _lock: lock,
+        })
+    }
+
+    /// All sessions, newest first. An unreadable one is reported in its place
+    /// at the end, so that it does not hide the others.
+    pub fn list(&self) -> Result<Vec<Result<Summary>>> {
+        let mut good = Vec::new();
+        let mut bad = Vec::new();
+        for entry in fs::read_dir(&self.sessions).context("read", &self.sessions)? {
+            let entry = entry.context("read", &self.sessions)?;
+            if !is_id(&entry.file_name()) {
+                continue;
+            }
+            match summary(&entry.path()) {
+                Ok(summary) => good.push(summary),
+                Err(error) => bad.push(Err(error)),
+            }
+        }
+        good.sort_by_key(|summary| std::cmp::Reverse(summary.meta.started_at));
+        Ok(good.into_iter().map(Ok).chain(bad).collect())
+    }
+
+    fn create_directory(&self) -> Result<(String, PathBuf)> {
+        for _ in 0..ID_ATTEMPTS {
+            let id = random_id()?;
+            let dir = self.sessions.join(&id);
+            match DirBuilder::new().mode(0o700).create(&dir) {
+                Ok(()) => return Ok((id, dir)),
+                Err(e) if e.kind() == io::ErrorKind::AlreadyExists => {}
+                Err(e) => return Err(e).context("create", &dir),
+            }
+        }
+        Err(Error::NoFreeId)
+    }
+}
+
+/// A session that this process has locked. Dropping it releases the lock and
+/// leaves the session as it is on disk.
+#[derive(Debug)]
+pub struct Session {
+    dir: PathBuf,
+    meta: Meta,
+    _lock: File,
+}
+
+impl Session {
+    pub fn meta(&self) -> &Meta {
+        &self.meta
+    }
+
+    pub fn dir(&self) -> &Path {
+        &self.dir
+    }
+
+    /// Changes the state on disk first, so a failure leaves both unchanged.
+    pub fn set_state(&mut self, state: State) -> Result<()> {
+        let from = self.meta.state;
+        if !from.can_become(state) {
+            return Err(Error::Transition { from, to: state });
+        }
+        let mut meta = self.meta.clone();
+        meta.state = state;
+        write_meta(&self.dir, &meta)?;
+        self.meta = meta;
+        Ok(())
+    }
+}
+
+fn default_root(state_home: Option<OsString>, home: Option<OsString>) -> Result<PathBuf> {
+    // The XDG specification says to ignore relative paths.
+    let absolute = |value: Option<OsString>| value.map(PathBuf::from).filter(|p| p.is_absolute());
+    absolute(state_home)
+        .or_else(|| absolute(home).map(|home| home.join(".local/state")))
+        .map(|state| state.join("recorder"))
+        .ok_or(Error::NoStateDirectory)
+}
+
+/// Four hexadecimal digits: short enough to type.
+fn is_id(name: &OsStr) -> bool {
+    let bytes = name.as_encoded_bytes();
+    bytes.len() == 4 && bytes.iter().all(|b| matches!(b, b'0'..=b'9' | b'a'..=b'f'))
+}
+
+fn random_id() -> Result<String> {
+    let path = Path::new("/dev/urandom");
+    let mut bytes = [0; 2];
+    File::open(path)
+        .and_then(|mut file| file.read_exact(&mut bytes))
+        .context("read", path)?;
+    Ok(format!("{:04x}", u16::from_ne_bytes(bytes)))
+}
+
+fn lock_file(file: &File, id: &str, path: &Path) -> Result<()> {
+    match file.try_lock() {
+        Ok(()) => Ok(()),
+        Err(TryLockError::WouldBlock) => Err(Error::InUse(id.to_owned())),
+        Err(TryLockError::Error(e)) => Err(e).context("lock", path),
+    }
+}
+
+fn summary(dir: &Path) -> Result<Summary> {
+    let path = dir.join(LOCK);
+    let file = File::open(&path).context("open", &path)?;
+    let in_use = match file.try_lock_shared() {
+        Ok(()) => false,
+        Err(TryLockError::WouldBlock) => true,
+        Err(TryLockError::Error(e)) => return Err(e).context("lock", &path),
+    };
+    Ok(Summary {
+        meta: read_meta(dir)?,
+        in_use,
+    })
+}
+
+fn read_meta(dir: &Path) -> Result<Meta> {
+    #[derive(Deserialize)]
+    struct Version {
+        format_version: u32,
+    }
+    let path = dir.join(META);
+    let data = fs::read(&path).context("read", &path)?;
+    let format = |source| Error::Format {
+        path: path.clone(),
+        source,
+    };
+    // Checked first: another version may not have the fields of this one.
+    let Version { format_version } = serde_json::from_slice(&data).map_err(format)?;
+    if format_version != FORMAT_VERSION {
+        return Err(Error::Version {
+            path,
+            found: format_version,
+            supported: FORMAT_VERSION,
+        });
+    }
+    serde_json::from_slice(&data).map_err(format)
+}
+
+/// Replaces `meta.json` in one step, so a crash leaves the old or the new one.
+fn write_meta(dir: &Path, meta: &Meta) -> Result<()> {
+    let path = dir.join(META);
+    let temporary = dir.join(META_TEMPORARY);
+    let mut data = serde_json::to_vec_pretty(meta).map_err(|source| Error::Format {
+        path: path.clone(),
+        source,
+    })?;
+    data.push(b'\n');
+    let mut file = OpenOptions::new()
+        .write(true)
+        .create(true)
+        .truncate(true)
+        .mode(0o600)
+        .open(&temporary)
+        .context("create", &temporary)?;
+    file.write_all(&data)
+        .and_then(|()| file.sync_all())
+        .context("write", &temporary)?;
+    fs::rename(&temporary, &path).context("replace", &path)?;
+    // Makes the rename itself survive a power loss.
+    File::open(dir)
+        .and_then(|dir| dir.sync_all())
+        .context("flush", dir)
+}
+
+#[cfg(test)]
+mod tests {
+    use std::os::unix::ffi::OsStrExt;
+    use std::os::unix::fs::PermissionsExt;
+    use std::sync::atomic::{AtomicU32, Ordering};
+
+    use super::*;
+
+    struct TestStore {
+        root: PathBuf,
+        store: Store,
+    }
+
+    impl TestStore {
+        fn new() -> Self {
+            static NEXT: AtomicU32 = AtomicU32::new(0);
+            let number = NEXT.fetch_add(1, Ordering::Relaxed);
+            let name = format!("recorder-core-{}-{number}", std::process::id());
+            let root = std::env::temp_dir().join(name);
+            let store = Store::open(&root).unwrap();
+            Self { root, store }
+        }
+
+        fn create(&self) -> Session {
+            let command = ["claude".into(), "--help".into()];
+            self.store
+                .create(&command, Path::new("/code/shop"))
+                .unwrap()
+        }
+
+        fn edit_meta(&self, id: &str, edit: impl Fn(&mut serde_json::Value)) {
+            let path = self.root.join("sessions").join(id).join(META);
+            let mut value = serde_json::from_slice(&fs::read(&path).unwrap()).unwrap();
+            edit(&mut value);
+            fs::write(&path, value.to_string()).unwrap();
+        }
+    }
+
+    impl Drop for TestStore {
+        fn drop(&mut self) {
+            let _ = fs::remove_dir_all(&self.root);
+        }
+    }
+
+    #[test]
+    fn a_new_session_is_private_running_and_readable_again() {
+        let test = TestStore::new();
+        let session = test.create();
+        let mode = |path: &Path| fs::metadata(path).unwrap().permissions().mode() & 0o777;
+        assert_eq!(mode(&test.root), 0o700);
+        assert_eq!(mode(session.dir()), 0o700);
+        assert_eq!(mode(&session.dir().join(META)), 0o600);
+        assert_eq!(session.meta().state, State::Running);
+        assert!(session.meta().started_at.age() < Duration::from_secs(60));
+
+        let (id, meta) = (session.meta().id.clone(), session.meta().clone());
+        drop(session);
+        assert_eq!(test.store.session(&id).unwrap().meta(), &meta);
+    }
+
+    #[test]
+    fn names_that_are_not_unicode_survive() {
+        let test = TestStore::new();
+        let project = Path::new(OsStr::from_bytes(b"/code/\xff\xfe"));
+        let session = test.store.create(&["a\nb".into()], project).unwrap();
+        let (id, meta) = (session.meta().id.clone(), session.meta().clone());
+        drop(session);
+        let read = test.store.session(&id).unwrap();
+        assert_eq!(read.meta(), &meta);
+        assert_eq!(read.meta().project.0, project.as_os_str());
+    }
+
+    #[test]
+    fn a_session_opens_only_once_at_a_time() {
+        let test = TestStore::new();
+        let session = test.create();
+        let id = session.meta().id.clone();
+        assert!(matches!(test.store.session(&id), Err(Error::InUse(_))));
+        drop(session);
+        assert!(test.store.session(&id).is_ok());
+    }
+
+    #[test]
+    fn an_interrupted_session_is_listed_as_pending() {
+        let test = TestStore::new();
+        let session = test.create();
+        let shown = || test.store.list().unwrap().remove(0).unwrap().state();
+        assert_eq!(shown(), State::Running);
+        drop(session);
+        assert_eq!(shown(), State::Pending);
+    }
+
+    #[test]
+    fn only_expected_state_changes_are_allowed() {
+        use State::{Applying, Discarded, Kept, Pending, Running};
+        let all = [Running, Pending, Applying, Kept, Discarded];
+        let allowed: Vec<_> = all
+            .iter()
+            .flat_map(|from| all.iter().map(move |to| (*from, *to)))
+            .filter(|(from, to)| from.can_become(*to))
+            .collect();
+        let expected = [
+            (Running, Pending),
+            (Pending, Applying),
+            (Pending, Discarded),
+            (Applying, Kept),
+        ];
+        assert_eq!(allowed, expected);
+
+        let test = TestStore::new();
+        let mut session = test.create();
+        assert!(matches!(
+            session.set_state(Kept),
+            Err(Error::Transition { .. })
+        ));
+        assert_eq!(session.meta().state, Running);
+        session.set_state(Pending).unwrap();
+        let id = session.meta().id.clone();
+        drop(session);
+        assert_eq!(test.store.session(&id).unwrap().meta().state, Pending);
+    }
+
+    #[test]
+    fn unknown_fields_are_ignored_and_unknown_versions_refused() {
+        let test = TestStore::new();
+        let id = test.create().meta().id.clone();
+        test.edit_meta(&id, |meta| meta["added_later"] = true.into());
+        assert!(test.store.session(&id).is_ok());
+        // A future version may drop fields that this one needs.
+        test.edit_meta(&id, |meta| {
+            *meta = serde_json::json!({ "format_version": 2 })
+        });
+        let error = test.store.session(&id).unwrap_err();
+        assert!(matches!(error, Error::Version { found: 2, .. }), "{error}");
+    }
+
+    #[test]
+    fn a_damaged_session_does_not_hide_the_others() {
+        let test = TestStore::new();
+        let ids: Vec<_> = (0..3).map(|_| test.create().meta().id.clone()).collect();
+        // Sessions created this quickly can share a start time.
+        for (id, seconds) in ids.iter().zip(1..) {
+            test.edit_meta(id, |meta| meta["started_at"]["seconds"] = seconds.into());
+        }
+        fs::write(test.root.join("sessions").join(&ids[1]).join(META), "{").unwrap();
+        let list = test.store.list().unwrap();
+        assert_eq!(list.len(), 3);
+        let good: Vec<_> = list[..2]
+            .iter()
+            .map(|s| &s.as_ref().unwrap().meta.id)
+            .collect();
+        assert_eq!(good, [&ids[2], &ids[0]], "newest first");
+        assert!(matches!(list[2], Err(Error::Format { .. })));
+    }
+
+    #[test]
+    fn ids_cannot_leave_the_session_directory() {
+        let test = TestStore::new();
+        for id in ["", "..", "../x", "/etc", "7F3A", "7f3", "7f3a0", "7f/a"] {
+            assert!(
+                matches!(test.store.session(id), Err(Error::InvalidId(_))),
+                "{id}"
+            );
+        }
+        assert!(matches!(
+            test.store.session("0000"),
+            Err(Error::NotFound(_))
+        ));
+    }
+
+    #[test]
+    fn the_state_directory_follows_the_xdg_rules() {
+        let root = |state: Option<&str>, home: Option<&str>| {
+            default_root(state.map(Into::into), home.map(Into::into)).ok()
+        };
+        let path = |p: &str| Some(PathBuf::from(p));
+        assert_eq!(root(Some("/s"), Some("/h")), path("/s/recorder"));
+        assert_eq!(root(None, Some("/h")), path("/h/.local/state/recorder"));
+        assert_eq!(
+            root(Some("relative"), Some("/h")),
+            path("/h/.local/state/recorder")
+        );
+        assert_eq!(root(Some(""), None), None);
+    }
+}

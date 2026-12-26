@@ -26,7 +26,7 @@ On Joe's machine, kernel 6.8, in temporary folders:
 
 One commit or more per step. I stop for Joe's reply after each one.
 
-1. **Workspace, CI, sessions.** `crates/recorder` and `crates/recorder-core`. Session directory with mode 0700, `meta.json`, states, and a lock held while `recorder` runs. The spikes stay as they are.
+1. **Workspace, CI, sessions.** *Done.* `crates/recorder` and `crates/recorder-core`. Session directory with mode 0700, `meta.json`, states, and a lock held while `recorder` runs. The spikes stay as they are.
 2. **`recorder run`.** System check, overlay, terminal and signals, waiting for the process tree, the agent's exit status. Every session ends as pending.
 3. **Change list.** Reads the upper directory into added, modified and deleted entries. Printed by `run`, `list` and `review`, with control characters escaped and Git-ignored folders shown as one row.
 4. **Discard.** The user types `discard`. Deletes only inside the session directory, by directory handle.

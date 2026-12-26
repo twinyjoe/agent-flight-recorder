@@ -25,7 +25,7 @@ Each one is small and throwaway. Its result goes into `architecture.md`.
 
 ## M1: file capture
 
-- [ ] Workspace, CI and session directory
+- [x] Workspace, CI and session directory
 - [ ] `recorder run` with the overlay
 - [ ] Change list from the upper directory
 - [ ] Discard
@@ -87,6 +87,7 @@ Joe confirmed the four main ones on 2026-12-26; they are under Decisions. These 
 
 ## Log
 
+- 2026-12-26: M1 step 1 done: workspace, session storage, `recorder list` and CI.
 - 2026-12-26: M1 plan written after testing the open points on kernel 6.8.
 - 2026-12-26: Joe had the project published at https://github.com/twinyjoe/agent-flight-recorder (public). Commits use the GitHub no-reply address.
 - 2026-12-26: eBPF spike in `spikes/exec/` works with `CAP_BPF` and `CAP_PERFMON` only, and lost no events. M0 is done.

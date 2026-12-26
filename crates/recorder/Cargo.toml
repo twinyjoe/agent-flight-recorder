@@ -1,0 +1,16 @@
+[package]
+name = "recorder"
+description = "Record what an AI coding agent does, then keep or discard its file changes"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+publish.workspace = true
+
+[dependencies]
+anyhow.workspace = true
+clap.workspace = true
+recorder-core.workspace = true
+
+[lints]
+workspace = true
