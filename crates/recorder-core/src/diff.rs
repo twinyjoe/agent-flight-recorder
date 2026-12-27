@@ -49,6 +49,9 @@ pub struct Text {
     pub removed: usize,
     /// Whether some hunks or lines are left out.
     pub cut: bool,
+    /// The whole content before and after. The meaning of a line can depend on
+    /// everything above it.
+    pub sides: [Vec<u8>; 2],
 }
 
 /// Lines that follow each other.
@@ -168,7 +171,9 @@ fn compare(old: Option<Content>, new: Option<Content>) -> Diff {
     if old.contains(&0) || new.contains(&0) {
         return Diff::Binary(sizes.0, sizes.1);
     }
-    Diff::Text(text(&old, &new))
+    let mut text = text(&old, &new);
+    text.sides = [old, new];
+    Diff::Text(text)
 }
 
 fn text(old: &[u8], new: &[u8]) -> Text {

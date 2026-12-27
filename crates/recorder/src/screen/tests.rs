@@ -12,15 +12,27 @@ use nix::pty::{grantpt, posix_openpt, ptsname_r, unlockpt};
 use nix::sys::termios::tcgetattr;
 use ratatui::backend::TestBackend;
 use ratatui::buffer::Buffer;
-use ratatui::crossterm::event::{KeyCode, KeyEvent, KeyModifiers};
+use ratatui::crossterm::event::{
+    KeyCode, KeyEvent, KeyModifiers, MouseButton, MouseEvent, MouseEventKind,
+};
 use ratatui::style::{Color, Modifier};
 use recorder_core::changes::{self, Change, Kind, Node};
 use recorder_core::log::{Command as Run, Log, Record};
 use recorder_core::session::Timestamp;
 use recorder_core::summary::{self, Group};
 
+use super::theme::Depth;
 use super::*;
 use crate::commands::List;
+
+const PLAIN: Theme = Theme {
+    depth: Depth::None,
+    light: false,
+};
+const DARK: Theme = Theme {
+    depth: Depth::All,
+    light: false,
+};
 
 /// A project and what an agent changed in it, in a temporary directory.
 struct Files {
@@ -55,22 +67,22 @@ impl Files {
     }
 
     fn show(&self, rows: &[Row], test: impl FnOnce(&mut Shown)) {
-        self.show_with(rows, Vec::new(), true, test);
+        self.show_with(rows, Vec::new(), DARK, test);
     }
 
     fn show_with(
         &self,
         rows: &[Row],
         notices: Vec<String>,
-        colours: bool,
+        theme: Theme,
         test: impl FnOnce(&mut Shown),
     ) {
-        self.show_all(rows, Err("commands not recorded"), notices, colours, test);
+        self.show_all(rows, Err("commands not recorded"), notices, theme, test);
     }
 
     fn show_log(&self, log: &Log, test: impl FnOnce(&mut Shown)) {
         let commands = List::new(log, Path::new("/code/shop"), false);
-        self.show_all(&self.rows(), Ok(commands), Vec::new(), true, test);
+        self.show_all(&self.rows(), Ok(commands), Vec::new(), DARK, test);
     }
 
     fn show_all(
@@ -78,7 +90,7 @@ impl Files {
         rows: &[Row],
         commands: Result<List, &'static str>,
         notices: Vec<String>,
-        colours: bool,
+        theme: Theme,
         test: impl FnOnce(&mut Shown),
     ) {
         let subject = Subject {
@@ -95,7 +107,7 @@ impl Files {
             new: &self.root.join("new"),
         };
         test(&mut Shown {
-            view: View::new(&subject, colours),
+            view: View::new(&subject, theme),
             subject: &subject,
             size: (120, 40),
         });
@@ -130,10 +142,47 @@ impl Shown<'_> {
             }
             let wanted = self.view.wanted();
             for row in wanted.detail.into_iter().chain(wanted.visible) {
-                let detail = detail::read(self.subject, &self.subject.rows[row]);
-                self.view.receive(Done { row, detail });
+                let detail = detail::read(self.subject, row).0;
+                self.view.receive(Done::Detail(row, detail));
             }
         }
+    }
+
+    /// The same, with the colours of the code.
+    fn painted(&mut self) -> Buffer {
+        self.buffer();
+        let row = self.view.wanted().colours.unwrap();
+        let mut painter = detail::read(self.subject, row).1.unwrap();
+        while !painter.is_done() {
+            let lines = painter.step();
+            let done = Done::Colours(row, lines, painter.is_done());
+            self.view.receive(done);
+        }
+        assert_eq!(self.view.wanted().colours, None);
+        self.buffer()
+    }
+
+    /// Clicks on the first letter of a text.
+    #[track_caller]
+    fn click(&mut self, text: &str) -> Option<Answer> {
+        let place = place(&self.buffer(), text);
+        assert_eq!(self.mouse(DOWN, place), None);
+        self.mouse(UP, place)
+    }
+
+    fn mouse(&mut self, kind: MouseEventKind, (column, row): (u16, u16)) -> Option<Answer> {
+        self.view.mouse(MouseEvent {
+            kind,
+            column,
+            row,
+            modifiers: KeyModifiers::NONE,
+        })
+    }
+
+    /// Lets the time pass in which keep does not react.
+    fn wait(&mut self) {
+        self.buffer();
+        thread::sleep(Duration::from_millis(450));
     }
 
     fn text(&mut self) -> String {
@@ -145,7 +194,9 @@ impl Shown<'_> {
         let text = self.text();
         let lines = text.lines().filter_map(|line| line.strip_prefix('│'));
         lines
-            .map(|line| line.trim_end_matches('│').trim_end().to_owned())
+            .filter(|line| !line.contains("Agent Flight Recorder"))
+            .map(|line| line.trim_end_matches(['│', '┃']).replacen('▸', " ", 1))
+            .map(|line| line.trim_end().to_owned())
             .filter(|line| !line.is_empty())
             .collect()
     }
@@ -179,6 +230,23 @@ impl Shown<'_> {
     }
 }
 
+const DOWN: MouseEventKind = MouseEventKind::Down(MouseButton::Left);
+const UP: MouseEventKind = MouseEventKind::Up(MouseButton::Left);
+const DRAG: MouseEventKind = MouseEventKind::Drag(MouseButton::Left);
+
+/// Where a text is, the last one if there are several.
+#[track_caller]
+fn place(buffer: &Buffer, wanted: &str) -> (u16, u16) {
+    let all = text(buffer);
+    let lines = all.lines().enumerate();
+    let found = lines.filter_map(|(row, line)| {
+        let column = line[..line.rfind(wanted)?].chars().count();
+        Some((column as u16, row as u16))
+    });
+    let found = found.last();
+    found.unwrap_or_else(|| panic!("no {wanted:?} in\n{all}"))
+}
+
 fn text(buffer: &Buffer) -> String {
     let lines = buffer.content().chunks(buffer.area().width.into());
     lines
@@ -205,38 +273,38 @@ fn shop(name: &str) -> Files {
 #[test]
 fn list_and_diff_are_side_by_side_in_a_wide_window() {
     let files = shop("wide");
-    files.show(&files.rows(), |shown| {
+    files.show_with(&files.rows(), Vec::new(), PLAIN, |shown| {
         shown.size = (100, 16);
         let expected = "
  Session 7f3a · claude · ~/code/shop · 14 min
- 2 files changed · commands not recorded
-┌ Files ───────────────────────────────┐┌ src/cart.rs ─────────────────────────────────────────────┐
-│M src/cart.rs                    +2 -1││···                                                       │
-│A src/tax.rs                        +2││38   line 38                                              │
-│                                      ││39   line 39                                              │
-│                                      ││40   line 40                                              │
-│                                      ││41 - line 41                                              │
-│                                      ││41 + line forty-one                                       │
-│                                      ││42   line 42                                              │
-│                                      ││43   line 43                                              │
+  Files  [Commands]  2 files changed · commands not recorded
+╭ Files ───────────────────────────────╮╭ src/cart.rs ─────────────────────────────────────── Rust ╮
+│▸ M src/cart.rs                  +2 -1││··· 37 unchanged lines ···································┃
+│  A src/tax.rs                      +2││38   line 38                                              ┃
+│                                      ││39   line 39                                              ┃
+│                                      ││40   line 40                                              ┃
+│                                      ││41 - line 41                                              ┃
+│                                      ││41 + line forty-one                                       ┃
+│                                      ││42   line 42                                              ┃
+│                                      ││43   line 43                                              ┃
 │                                      ││44   line 44                                              │
-│                                      ││···                                                       │
+│                                      ││··· 13 unchanged lines ···································│
 │                                      ││58   line 58                                              │
-└──────────────────────────────────────┘└──────────────────────────────────────────── 1-10 of 15 ──┘
- Tab commands   Enter open   / filter   k keep all   d discard all   q decide later
+╰──────────────────────────────────────╯╰──────────────────────────────────────────── 1-11 of 15 ──╯
+ Enter open  / filter  ? help  Tab other view          k keep all   d discard all   q decide later
 ";
         let text = shown.text();
         // The exact place of the position does not matter.
         let (text, expected) = (text.lines(), expected.trim_start_matches('\n').lines());
         for (line, expected) in text.zip(expected) {
-            if expected.starts_with('└') {
+            if expected.starts_with('╰') {
                 assert!(line.contains(" 1-11 of 15 "), "{line}");
             } else {
                 assert_eq!(line, expected);
             }
         }
         shown.press(KeyCode::Down);
-        shown.has(&["┌ src/tax.rs ─", "│1 + one ", "│2 +     two "]);
+        shown.has(&["╭ src/tax.rs ─", "│1 + one ", "│2 +     two "]);
     });
 }
 
@@ -245,17 +313,17 @@ fn a_narrow_window_shows_one_of_them() {
     let files = shop("narrow");
     files.show(&files.rows(), |shown| {
         shown.size = (80, 24);
-        shown.has(&["┌ Files ", "M src/cart.rs", "Enter open"]);
+        shown.has(&["╭ Files ", "M src/cart.rs", "Enter open"]);
         shown.lacks("line 41");
         shown.press(KeyCode::Enter);
-        shown.has(&["┌ src/cart.rs ", "41 - line 41", "Esc back"]);
+        shown.has(&["╭ src/cart.rs ", "41 - line 41", "Esc back"]);
         shown.has(&["61 + last", "(no line break at the end)"]);
-        shown.lacks("┌ Files ");
+        shown.lacks("╭ Files ");
         // The keys now move the diff, not the list.
         shown.press(KeyCode::Down);
-        shown.has(&["┌ src/cart.rs "]);
+        shown.has(&["╭ src/cart.rs "]);
         shown.press(KeyCode::Esc);
-        shown.has(&["┌ Files "]);
+        shown.has(&["╭ Files "]);
     });
 }
 
@@ -282,41 +350,224 @@ fn a_tiny_window_only_lets_the_user_leave() {
 }
 
 #[test]
-fn only_a_typed_word_keeps_or_discards() {
+fn keep_asks_once_more() {
     let files = shop("question");
     files.show(&files.rows(), |shown| {
         assert_eq!(shown.types("k"), None);
         shown.has(&[
-            "┌ Keep ",
+            "Keep all changes",
             "~/code/shop",
-            "2 files changed.",
-            "Type \"keep\"",
+            " 2 files changed ",
+            "Cancel    ",
+            "Keep all ↵",
         ]);
+        // Too early to have been meant for the question.
         assert_eq!(shown.types("\n"), None);
-        assert_eq!(shown.types("discard\n"), None);
-        shown.has(&["That was not \"keep\""]);
-        // Within the question, q is only a letter.
-        assert_eq!(shown.types("Keep\nkeep keep\nkq\nq\n"), None);
+        shown.wait();
         shown.press(KeyCode::Esc);
-        shown.lacks("┌ Keep ");
-        assert_eq!(shown.types("k"), None);
-        shown.lacks("That was not");
-        shown.types("kex");
-        shown.press(KeyCode::Backspace);
-        assert_eq!(shown.types("ep\n"), Some(Answer::Keep));
+        shown.lacks("Keep all changes");
+        // The other button.
+        for key in [
+            KeyCode::Tab,
+            KeyCode::Left,
+            KeyCode::Right,
+            KeyCode::BackTab,
+        ] {
+            shown.types("k");
+            shown.press(key);
+            shown.has(&["Cancel ↵"]);
+            shown.wait();
+            assert_eq!(shown.types("\n"), None);
+            shown.lacks("Keep all changes");
+        }
+        // Whoever types on does not mean the question.
+        shown.types("keep going");
+        shown.wait();
+        assert_eq!(shown.types("\n"), None);
+        shown.lacks("Keep all changes");
+        shown.types("k");
+        shown.wait();
+        assert_eq!(shown.types("\n"), Some(Answer::Keep));
     });
+}
+
+#[test]
+fn only_a_typed_word_discards() {
+    let files = shop("discard");
     files.show(&files.rows(), |shown| {
         assert_eq!(shown.types("d"), None);
-        shown.has(&["┌ Discard ", "session 7f3a for good", "Type \"discard\""]);
+        shown.has(&[
+            "Discard all changes",
+            "session 7f3a for good",
+            "Type \"discard\"",
+        ]);
+        assert_eq!(shown.types("\n"), None);
         assert_eq!(shown.types("keep\n"), None);
-        assert_eq!(shown.types("discard\n"), Some(Answer::Discard));
+        shown.has(&["That was not \"discard\""]);
+        // Within the question, q is only a letter.
+        assert_eq!(shown.types("Discard\ndiscard discard\nkq\nq\n"), None);
+        shown.press(KeyCode::Esc);
+        shown.lacks("Discard all changes");
+        assert_eq!(shown.types("d"), None);
+        shown.lacks("That was not");
+        shown.types("disx");
+        shown.press(KeyCode::Backspace);
+        // The button needs the word as well.
+        assert_eq!(shown.click("Discard all ↵"), None);
+        shown.types("card");
+        assert_eq!(shown.types("\n"), Some(Answer::Discard));
     });
     // Text that was meant for the agent decides nothing.
-    for pasted in ["keep\n", "discard\n", "please keep\n", "\n\n\n"] {
+    for pasted in ["keep\n", "discard\n", "please keep\n", "ok\n", "\n\n\n"] {
         files.show(&files.rows(), |shown| {
             assert_eq!(shown.types(pasted), None, "{pasted}");
         });
     }
+}
+
+#[test]
+fn the_mouse_can_do_everything() {
+    let files = shop("mouse");
+    files.show_log(&claude_log(), |shown| {
+        shown.click("src/tax.rs");
+        shown.has(&["╭ src/tax.rs ", "│1 + one "]);
+        shown.click("Commands");
+        shown.has(&["╭ Commands "]);
+        // A row opens at once if there is nothing next to it.
+        shown.click("ls -la");
+        shown.has(&["╭ ls -la ", "Claude ran:"]);
+        shown.click("previous");
+        shown.has(&["╭ python3 -m unittest "]);
+        shown.click("×");
+        shown.has(&["╭ Commands "]);
+        shown.click("+ Claude Code itself");
+        shown.has(&["git secret-check"]);
+        shown.click("Files");
+        shown.click("? help");
+        shown.has(&["Keys and mouse"]);
+        // What is covered cannot be reached.
+        shown.click("src/cart.rs");
+        shown.has(&["Keys and mouse"]);
+        shown.click("×");
+        shown.lacks("Keys and mouse");
+        shown.has(&["╭ src/tax.rs "]);
+        shown.click("/ filter");
+        shown.types("cart");
+        shown.has(&["Filter: cart", "1 of 2 match"]);
+        shown.click("Esc clear");
+        shown.has(&["src/tax.rs"]);
+
+        assert_eq!(shown.click("k keep all"), None);
+        assert_eq!(shown.click("Cancel"), None);
+        shown.lacks("Keep all changes");
+        shown.click("k keep all");
+        shown.wait();
+        // Nothing happens if the button is let go somewhere else.
+        let button = place(&shown.buffer(), "Keep all ↵");
+        assert_eq!(shown.mouse(DOWN, button), None);
+        assert_eq!(shown.mouse(UP, (0, 0)), None);
+        assert_eq!(shown.mouse(UP, button), None);
+        assert_eq!(shown.click("Keep all ↵"), Some(Answer::Keep));
+        shown.click("×");
+        shown.click("d discard all");
+        assert_eq!(shown.types("discard"), None);
+        assert_eq!(shown.click("Discard all ↵"), Some(Answer::Discard));
+        shown.click("Cancel");
+        assert_eq!(shown.click("q decide later"), Some(Answer::Later));
+    });
+}
+
+#[test]
+fn the_mouse_scrolls() {
+    let mut files = Files::new("wheel");
+    for i in 0..100 {
+        files.write(
+            "new",
+            &format!("f{i:02}"),
+            "x\n".repeat(if i == 0 { 90 } else { 1 }),
+        );
+    }
+    files.compare();
+    files.show(&files.rows(), |shown| {
+        shown.size = (120, 24);
+        shown.has(&["1-19 of 100", "1-19 of 90"]);
+        let (list, detail) = ((5, 8), (80, 8));
+        shown.mouse(MouseEventKind::ScrollDown, list);
+        shown.mouse(MouseEventKind::ScrollDown, list);
+        // The same file stays selected, although it cannot be seen.
+        shown.has(&["7-25 of 100", "╭ f00 ", "1-19 of 90"]);
+        shown.mouse(MouseEventKind::ScrollDown, detail);
+        shown.has(&["7-25 of 100", "4-22 of 90"]);
+        shown.mouse(MouseEventKind::ScrollUp, list);
+        shown.has(&["4-22 of 100"]);
+        // The keys go back to it.
+        shown.press(KeyCode::Down);
+        shown.has(&["╭ f01 ", "2-20 of 100"]);
+
+        // The bars can be dragged, also from outside.
+        let right = shown.size.0 * 40 / 100 - 1;
+        shown.buffer();
+        shown.mouse(DOWN, (right, 5));
+        shown.mouse(DRAG, (right + 9, 23));
+        shown.has(&["82-100 of 100"]);
+        shown.mouse(DRAG, (right, 0));
+        shown.mouse(UP, (right, 0));
+        shown.has(&["1-19 of 100"]);
+        shown.press(KeyCode::Home);
+        shown.buffer();
+        shown.mouse(DOWN, (119, 21));
+        shown.has(&["72-90 of 90"]);
+    });
+}
+
+#[test]
+fn files_can_be_read_one_after_the_other() {
+    let files = shop("next");
+    files.show(&files.rows(), |shown| {
+        shown.size = (80, 24);
+        // Only while one is open.
+        shown.types("n");
+        shown.press(KeyCode::Enter);
+        shown.has(&["╭ src/cart.rs ", "n next"]);
+        shown.types("n");
+        shown.has(&["╭ src/tax.rs ", "1 + one"]);
+        shown.types("nnp");
+        shown.has(&["╭ src/cart.rs "]);
+        shown.types("?");
+        // Closing the help does nothing else.
+        assert_eq!(shown.types("q"), None);
+        shown.has(&["╭ src/cart.rs "]);
+        assert_eq!(shown.types("q"), Some(Answer::Later));
+    });
+}
+
+#[test]
+fn code_has_colours_as_in_an_editor() {
+    let mut files = Files::new("code");
+    let old = "/* one\nlet two */\nfn total() -> u32 {\n    sum(40)\n}\n";
+    files.write("old", "a.rs", old);
+    files.write("new", "a.rs", old.replace("40", "41 + tax()"));
+    files.compare();
+    files.show(&files.rows(), |shown| {
+        let before = shown.buffer();
+        let buffer = shown.painted();
+        assert_eq!(text(&before), text(&buffer));
+        let cell = |text: &str| buffer.cell(place(&buffer, text)).unwrap();
+        // The comment began in the line before.
+        assert_eq!(cell("let two").fg, cell("/* one").fg);
+        let parts = ["let two", "fn", "total", "41", "+ tax"].map(|text| cell(text).fg);
+        for (index, colour) in parts.iter().enumerate() {
+            assert!(!parts[..index].contains(colour), "{index}");
+        }
+        // Only the part that has changed stands out.
+        let line = place(&buffer, "- ");
+        let same = buffer.cell((line.0 + 2, line.1)).unwrap().bg;
+        assert_ne!(same, cell("40").bg);
+        assert_ne!(same, Color::Reset);
+        // To the end of the line.
+        assert_eq!(same, buffer.cell((110, line.1)).unwrap().bg);
+        assert_eq!(cell("total").bg, Color::Reset);
+    });
 }
 
 #[test]
@@ -339,19 +590,40 @@ fn control_keys_only_leave() {
 #[test]
 fn colours_can_be_turned_off() {
     let files = shop("colours");
-    for colours in [true, false] {
-        files.show_with(&files.rows(), Vec::new(), colours, |shown| {
-            let buffer = shown.buffer();
-            let coloured = |cell: &&ratatui::buffer::Cell| cell.fg != Color::Reset;
-            let count = buffer.content().iter().filter(coloured).count();
-            assert_eq!(count > 0, colours);
-            // Neither theme can make these unreadable.
-            let backgrounds = buffer.content().iter().all(|cell| cell.bg == Color::Reset);
-            assert!(backgrounds);
-            let selected = buffer.cell((5, 3)).unwrap();
-            assert!(selected.modifier.contains(Modifier::REVERSED));
-        });
+    let log = claude_log();
+    for depth in [Depth::None, Depth::Few, Depth::Many, Depth::All] {
+        for light in [false, true] {
+            let commands = List::new(&log, Path::new("/code/shop"), false);
+            let theme = Theme { depth, light };
+            files.show_all(&files.rows(), Ok(commands), Vec::new(), theme, |shown| {
+                for keys in ["", "\t", "\n", "d", "discard"] {
+                    for key in keys.chars() {
+                        let key = match key {
+                            '\t' => KeyCode::Tab,
+                            '\n' => KeyCode::Enter,
+                            key => KeyCode::Char(key),
+                        };
+                        shown.press(key);
+                    }
+                    let buffer = shown.buffer();
+                    let cells = buffer.content().iter();
+                    let coloured = cells.clone().any(|cell| cell.fg != Color::Reset);
+                    assert_eq!(coloured, depth != Depth::None);
+                    // The terminal's own text may not be readable on our colours.
+                    let mut on_ours = cells.filter(|cell| cell.bg != Color::Reset);
+                    let readable = |cell: &ratatui::buffer::Cell| {
+                        cell.symbol() == " " || cell.fg != Color::Reset
+                    };
+                    assert!(on_ours.all(readable), "{depth:?}\n{}", text(&buffer));
+                }
+            });
+        }
     }
+    files.show_with(&files.rows(), Vec::new(), PLAIN, |shown| {
+        let buffer = shown.buffer();
+        let selected = buffer.cell(place(&buffer, "M src/cart.rs")).unwrap();
+        assert!(selected.modifier.contains(Modifier::REVERSED));
+    });
 }
 
 #[test]
@@ -483,7 +755,7 @@ fn every_kind_of_change_is_explained() {
                 files: 2,
             });
         },
-        &["┌ gone/ ", "2 files", "D gone/a", "D gone/b/c"],
+        &["╭ gone/ ", "2 files", "D gone/a", "D gone/b/c"],
     );
 }
 
@@ -544,13 +816,13 @@ fn long_lines_and_paths_can_be_seen_in_full() {
 fn notices_come_first_but_leave_room() {
     let files = shop("notices");
     let notices = vec!["Keep was interrupted.".into(), "word ".repeat(200)];
-    files.show_with(&files.rows(), notices, true, |shown| {
+    files.show_with(&files.rows(), notices, DARK, |shown| {
         shown.size = (80, 24);
         let text = shown.text();
         let lines: Vec<_> = text.lines().collect();
         assert_eq!(lines[2], " Keep was interrupted.");
         assert!(lines[7].ends_with("…"), "{text}");
-        assert!(lines[8].starts_with("┌ Files "), "{text}");
+        assert!(lines[8].starts_with("╭ Files "), "{text}");
     });
 }
 
@@ -599,9 +871,9 @@ fn a_slow_diff_does_not_block_the_list() {
         let text = text(&shown.draw_once());
         assert!(text.contains("Reading...") && text.contains("A src/tax.rs"));
         // It arrives after the user has moved on.
-        let detail = detail::read(shown.subject, &shown.subject.rows[0]);
+        let detail = detail::read(shown.subject, 0).0;
         shown.view.key(KeyCode::Down.into());
-        shown.view.receive(Done { row: 0, detail });
+        shown.view.receive(Done::Detail(0, detail));
         assert!(self::text(&shown.draw_once()).contains("Reading..."));
         assert_eq!(shown.view.wanted().detail, Some(1));
         shown.has(&["│1 + one "]);
@@ -616,18 +888,41 @@ fn the_thread_answers_the_newest_request_and_ends() {
         thread::scope(|scope| {
             let (wanted, requests) = channel();
             let (results, done) = channel();
-            let request = |detail| detail::Wanted {
+            let request = |detail, colours| detail::Wanted {
                 detail,
+                colours,
                 visible: vec![0, 1],
             };
-            wanted.send(request(Some(0))).unwrap();
-            wanted.send(request(Some(1))).unwrap();
+            wanted.send(request(Some(0), None)).unwrap();
+            wanted.send(request(Some(1), None)).unwrap();
             scope.spawn(move || detail::work(subject, &requests, &results));
-            let next = || done.recv_timeout(Duration::from_secs(20)).unwrap().row;
-            assert_eq!((next(), next()), (1, 0));
+            let next = || done.recv_timeout(Duration::from_secs(20)).unwrap();
+            let detail = || match next() {
+                Done::Detail(row, _) => row,
+                Done::Colours(row, ..) => panic!("colours of {row}"),
+            };
+            assert_eq!((detail(), detail()), (1, 0));
             // The same again, as after a result that came too late.
-            wanted.send(request(Some(1))).unwrap();
-            assert_eq!(next(), 1);
+            wanted.send(request(Some(1), None)).unwrap();
+            assert_eq!(detail(), 1);
+            // Colours come in parts. For another row, the thread starts again.
+            for row in [1, 0] {
+                wanted.send(request(None, Some(row))).unwrap();
+                if row == 0 {
+                    assert_eq!(detail(), 0);
+                }
+                loop {
+                    match next() {
+                        Done::Colours(painted, _, last) => {
+                            assert_eq!(painted, row);
+                            if last {
+                                break;
+                            }
+                        }
+                        Done::Detail(row, _) => panic!("detail of {row}"),
+                    }
+                }
+            }
             drop(wanted);
             assert!(done.recv().is_err());
         });
@@ -758,9 +1053,9 @@ fn commands_are_listed_with_those_of_claude_first() {
     files.show_log(&claude_log(), |shown| {
         shown.size = (120, 24);
         let summary = "2 files changed · 2 commands from Claude started 1 program, 1 ended with an";
-        shown.has(&[summary, "Tab commands"]);
+        shown.has(&[summary, "╭ Files "]);
         shown.press(KeyCode::Tab);
-        shown.has(&["┌ Commands ", "Tab files"]);
+        shown.has(&["╭ Commands "]);
         let folded = [
             "    TIME  RESULT      LASTED  COMMAND",
             "    0:03  ok           1.5 s  ./check.sh;\\necho done",
@@ -788,10 +1083,12 @@ fn commands_are_listed_with_those_of_claude_first() {
         shown.press(KeyCode::Down);
         shown.press(KeyCode::Tab);
         shown.press(KeyCode::Tab);
-        shown.has(&["┌ src/tax.rs "]);
+        shown.has(&["╭ src/tax.rs "]);
         // The question is the same from both.
         shown.press(KeyCode::Tab);
-        assert_eq!(shown.types("kkeep\n"), Some(Answer::Keep));
+        shown.types("k");
+        shown.wait();
+        assert_eq!(shown.types("\n"), Some(Answer::Keep));
     });
 }
 
@@ -802,7 +1099,7 @@ fn a_command_opens_with_everything_that_is_known() {
         shown.size = (80, 30);
         shown.press(KeyCode::Tab);
         shown.press(KeyCode::Enter);
-        shown.has(&["┌ ./check.sh;", "Esc back"]);
+        shown.has(&["╭ ./check.sh;", "Esc back"]);
         let lines = shown.inside();
         let expected = [
             " Result: ok after 1.5 s. Started at 0:03.",
@@ -833,7 +1130,7 @@ fn a_command_opens_with_everything_that_is_known() {
         assert!(script.ends_with("&&pwd-P>|/tmp/claude-x-cwd"), "{script}");
         shown.lacks("›");
         shown.press(KeyCode::Esc);
-        shown.has(&["┌ Commands "]);
+        shown.has(&["╭ Commands "]);
     });
 }
 
@@ -871,7 +1168,7 @@ fn what_the_log_lacks_is_said() {
 fn a_session_without_commands_says_why() {
     let files = shop("no-commands");
     let case = |commands, expected: &str| {
-        files.show_all(&files.rows(), commands, Vec::new(), true, |shown| {
+        files.show_all(&files.rows(), commands, Vec::new(), DARK, |shown| {
             shown.press(KeyCode::Tab);
             shown.has(&[expected]);
             for key in [KeyCode::Enter, KeyCode::Down, KeyCode::End, KeyCode::Up] {
@@ -939,17 +1236,17 @@ fn the_filter_searches_names() {
         shown.has(&["Files with \"ca\"", "Esc clear filter"]);
         // All changes are kept, not only the visible ones.
         shown.types("k");
-        shown.has(&["This writes all changes", "5 files changed."]);
+        shown.has(&["This writes all changes", " 5 files changed "]);
         shown.press(KeyCode::Esc);
         shown.press(KeyCode::Down);
         shown.press(KeyCode::Enter);
-        shown.has(&["┌ target/ ", "A target/debug/cart.o"]);
+        shown.has(&["╭ target/ ", "A target/debug/cart.o"]);
         shown.press(KeyCode::Esc);
         shown.press(KeyCode::Esc);
         // The same row stays selected.
         shown.has(&["tax.rs", "/ filter"]);
         shown.press(KeyCode::Enter);
-        shown.has(&["┌ target/ "]);
+        shown.has(&["╭ target/ "]);
         shown.press(KeyCode::Esc);
         shown.types("/zz");
         shown.press(KeyCode::Esc);
@@ -971,7 +1268,7 @@ fn the_filter_also_finds_what_is_folded() {
         shown.has(&["1 of 6 match"]);
         shown.press(KeyCode::Down);
         shown.press(KeyCode::Enter);
-        shown.has(&["┌ git secret-check ", "Result: exit 128"]);
+        shown.has(&["╭ git secret-check ", "Result: exit 128"]);
         // The files have a filter of their own.
         shown.press(KeyCode::Tab);
         shown.has(&["src/cart.rs", "src/tax.rs"]);

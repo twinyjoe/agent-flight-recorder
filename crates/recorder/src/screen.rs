@@ -2,7 +2,9 @@
 //! in it cannot damage files.
 
 mod detail;
+mod paint;
 mod terminal;
+mod theme;
 mod view;
 
 use std::io::{self, BufWriter, IsTerminal};
@@ -15,13 +17,15 @@ use std::time::Duration;
 use anyhow::bail;
 use ratatui::Terminal;
 use ratatui::backend::CrosstermBackend;
-use ratatui::crossterm::{self, event};
+use ratatui::crossterm;
+use ratatui::crossterm::event::{self, Event};
 use recorder_core::changes::ChangeList;
 use recorder_core::summary::Row;
 
 use crate::commands;
 use detail::Done;
 use terminal::{Input, Open, PanicHook};
+use theme::Theme;
 use view::{HEIGHT_MIN, View, WIDTH_MIN};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -85,8 +89,7 @@ fn run(subject: &Subject) -> anyhow::Result<Answer> {
     let open = Open::enter()?;
     // Declared later, so that it is gone before the terminal is restored.
     let mut terminal = Terminal::new(CrosstermBackend::new(BufWriter::new(io::stderr())))?;
-    let colours = std::env::var_os("NO_COLOR").is_none_or(|value| value.is_empty());
-    let mut view = View::new(subject, colours);
+    let mut view = View::new(subject, Theme::of_terminal());
     thread::scope(|scope| {
         let (wanted, requests) = channel();
         let (results, done) = channel();
@@ -108,7 +111,7 @@ fn run(subject: &Subject) -> anyhow::Result<Answer> {
             reader.request(&view);
             let mut changed = false;
             while !changed {
-                let pause = if view.is_reading() {
+                let pause = if view.is_reading() || view.is_painting() {
                     PAUSE_READING
                 } else {
                     PAUSE
@@ -119,9 +122,12 @@ fn run(subject: &Subject) -> anyhow::Result<Answer> {
                     Input::Ready => {
                         let mut stuck = true;
                         while event::poll(Duration::ZERO)? {
-                            if let Some(key) = event::read()?.as_key_press_event()
-                                && let Some(answer) = view.key(key)
-                            {
+                            let answer = match event::read()? {
+                                Event::Key(key) if key.is_press() => view.key(key),
+                                Event::Mouse(mouse) => view.mouse(mouse),
+                                _ => None,
+                            };
+                            if let Some(answer) = answer {
                                 return Ok(answer);
                             }
                             (stuck, changed) = (false, true);

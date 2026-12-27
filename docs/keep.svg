@@ -1,0 +1,296 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1040 637" width="1040" height="637" role="img" aria-label="The question before the changes are kept, with the buttons Cancel and Keep all">
+<title>The question before the changes are kept, with the buttons Cancel and Keep all</title><rect width="100%" height="100%" rx="9" fill="#1a1b26"/>
+<circle cx="18" cy="17" r="5.5" fill="#ff5f57"/>
+<circle cx="36" cy="17" r="5.5" fill="#febc2e"/>
+<circle cx="54" cy="17" r="5.5" fill="#28c840"/>
+<rect x="24.4" y="91" width="58.8" height="19" fill="#7aa2f7"/>
+<rect x="91.6" y="91" width="84.0" height="19" fill="#292e42"/>
+<rect x="965.2" y="110" width="50.4" height="19" fill="#292e42"/>
+<rect x="24.4" y="167" width="386.4" height="19" fill="#283457"/>
+<rect x="427.6" y="205" width="588.0" height="19" fill="#1c3329"/>
+<rect x="612.4" y="262" width="151.2" height="19" fill="#292e42"/>
+<rect x="814.0" y="357" width="201.6" height="19" fill="#3b2230"/>
+<rect x="578.8" y="376" width="84.0" height="19" fill="#292e42"/>
+<rect x="679.6" y="376" width="109.2" height="19" fill="#7aa2f7"/>
+<rect x="814.0" y="376" width="201.6" height="19" fill="#3b2230"/>
+<rect x="814.0" y="395" width="201.6" height="19" fill="#3b2230"/>
+<rect x="814.0" y="414" width="201.6" height="19" fill="#3b2230"/>
+<rect x="427.6" y="433" width="588.0" height="19" fill="#3b2230"/>
+<rect x="427.6" y="452" width="403.2" height="19" fill="#1c3329"/>
+<rect x="830.8" y="452" width="84.0" height="19" fill="#2f5c42"/>
+<rect x="914.8" y="452" width="100.8" height="19" fill="#1c3329"/>
+<rect x="427.6" y="471" width="226.8" height="19" fill="#1c3329"/>
+<rect x="654.4" y="471" width="151.2" height="19" fill="#2f5c42"/>
+<rect x="805.6" y="471" width="210.0" height="19" fill="#1c3329"/>
+<rect x="427.6" y="490" width="168.0" height="19" fill="#1c3329"/>
+<rect x="595.6" y="490" width="58.8" height="19" fill="#2f5c42"/>
+<rect x="654.4" y="490" width="361.2" height="19" fill="#1c3329"/>
+<rect x="427.6" y="509" width="588.0" height="19" fill="#1c3329"/>
+<rect x="427.6" y="528" width="588.0" height="19" fill="#1c3329"/>
+<rect x="637.6" y="604" width="100.8" height="19" fill="#7aa2f7"/>
+<rect x="746.8" y="604" width="126.0" height="19" fill="#292e42"/>
+<rect x="881.2" y="604" width="134.4" height="19" fill="#292e42"/>
+<g font-family="ui-monospace,SFMono-Regular,Menlo,Consolas,'DejaVu Sans Mono',monospace" font-size="14" xml:space="preserve">
+<path d="M 24.4 43.5 Q 20.2 43.5 20.2 53.0M24.4 43.5h991.2M 1015.6 43.5 Q 1019.8 43.5 1019.8 53.0" fill="none" stroke="#4a5178" stroke-width="1.4"/>
+<path d="M 20.2 53.0 V 72.0" fill="none" stroke="#4a5178" stroke-width="1.4"/>
+<text x="32.8" y="67" textLength="176.4" lengthAdjust="spacingAndGlyphs" fill="#c0caf5" font-weight="bold">Agent Flight Recorder</text>
+<text x="226.0" y="67" textLength="100.8" lengthAdjust="spacingAndGlyphs" fill="#7aa2f7" font-weight="bold">Session 9eec</text>
+<text x="335.2" y="67" textLength="252.0" lengthAdjust="spacingAndGlyphs" fill="#848cb5">· claude · ~/code/shop · 1.3 s</text>
+<path d="M 1019.8 53.0 V 72.0" fill="none" stroke="#4a5178" stroke-width="1.4"/>
+<path d="M 20.2 72.0 Q 20.2 81.5 24.4 81.5M24.4 81.5h991.2M 1019.8 72.0 Q 1019.8 81.5 1015.6 81.5" fill="none" stroke="#4a5178" stroke-width="1.4"/>
+<text x="32.8" y="105" textLength="42.0" lengthAdjust="spacingAndGlyphs" fill="#11131c" font-weight="bold">Files</text>
+<text x="100.0" y="105" textLength="67.2" lengthAdjust="spacingAndGlyphs" fill="#7aa2f7" font-weight="bold">Commands</text>
+<text x="192.4" y="105" textLength="697.2" lengthAdjust="spacingAndGlyphs" fill="#848cb5">46 files changed · 4 commands from Claude started 8 programs, 3 ended with an error</text>
+<path d="M 24.4 119.5 Q 20.2 119.5 20.2 129.0" fill="none" stroke="#7aa2f7" stroke-width="1.4"/>
+<text x="32.8" y="124" textLength="42.0" lengthAdjust="spacingAndGlyphs" fill="#7aa2f7" font-weight="bold">Files</text>
+<path d="M83.2 119.5h327.6M 410.8 119.5 Q 415.0 119.5 415.0 129.0" fill="none" stroke="#7aa2f7" stroke-width="1.4"/>
+<path d="M 427.6 119.5 Q 423.4 119.5 423.4 129.0" fill="none" stroke="#4a5178" stroke-width="1.4"/>
+<text x="436.0" y="124" textLength="92.4" lengthAdjust="spacingAndGlyphs" fill="#848cb5">src/cart.rs</text>
+<path d="M536.8 119.5h428.4" fill="none" stroke="#4a5178" stroke-width="1.4"/>
+<text x="973.6" y="124" textLength="33.6" lengthAdjust="spacingAndGlyphs" fill="#7aa2f7" font-weight="bold">Rust</text>
+<path d="M 1015.6 119.5 Q 1019.8 119.5 1019.8 129.0" fill="none" stroke="#4a5178" stroke-width="1.4"/>
+<path d="M 20.2 129.0 V 148.0" fill="none" stroke="#7aa2f7" stroke-width="1.4"/>
+<text x="41.2" y="143" textLength="8.4" lengthAdjust="spacingAndGlyphs" fill="#e0af68" font-weight="bold">M</text>
+<text x="58.0" y="143" textLength="84.0" lengthAdjust="spacingAndGlyphs" fill="#c0caf5">Cargo.toml</text>
+<text x="394.0" y="143" textLength="16.8" lengthAdjust="spacingAndGlyphs" fill="#9ece6a">+2</text>
+<path d="M 415.0 129.0 V 148.0" fill="none" stroke="#7aa2f7" stroke-width="1.4"/>
+<path d="M 423.4 129.0 V 148.0" fill="none" stroke="#4a5178" stroke-width="1.4"/>
+<text x="427.6" y="143" textLength="588.0" lengthAdjust="spacingAndGlyphs" fill="#848cb5">··· 2 unchanged lines ················································</text>
+<path d="M 1019.8 129.0 V 148.0" fill="none" stroke="#7dcfff" stroke-width="3"/>
+<path d="M 20.2 148.0 V 167.0" fill="none" stroke="#7aa2f7" stroke-width="1.4"/>
+<text x="41.2" y="162" textLength="8.4" lengthAdjust="spacingAndGlyphs" fill="#e0af68" font-weight="bold">M</text>
+<text x="58.0" y="162" textLength="67.2" lengthAdjust="spacingAndGlyphs" fill="#c0caf5">check.sh</text>
+<text x="133.6" y="162" textLength="142.8" lengthAdjust="spacingAndGlyphs" fill="#848cb5">(mode 664 to 775)</text>
+<path d="M 415.0 148.0 V 167.0" fill="none" stroke="#7aa2f7" stroke-width="1.4"/>
+<path d="M 423.4 148.0 V 167.0" fill="none" stroke="#4a5178" stroke-width="1.4"/>
+<text x="436.0" y="162" textLength="8.4" lengthAdjust="spacingAndGlyphs" fill="#848cb5">3</text>
+<text x="469.6" y="162" textLength="25.2" lengthAdjust="spacingAndGlyphs" fill="#bb9af7">use</text>
+<text x="503.2" y="162" textLength="25.2" lengthAdjust="spacingAndGlyphs" fill="#c0caf5">std</text>
+<text x="528.4" y="162" textLength="16.8" lengthAdjust="spacingAndGlyphs" fill="#848cb5">::</text>
+<text x="545.2" y="162" textLength="92.4" lengthAdjust="spacingAndGlyphs" fill="#c0caf5">collections</text>
+<text x="637.6" y="162" textLength="16.8" lengthAdjust="spacingAndGlyphs" fill="#848cb5">::</text>
+<text x="654.4" y="162" textLength="58.8" lengthAdjust="spacingAndGlyphs" fill="#7dcfff">HashMap</text>
+<text x="713.2" y="162" textLength="8.4" lengthAdjust="spacingAndGlyphs" fill="#848cb5">;</text>
+<path d="M 1019.8 148.0 V 167.0" fill="none" stroke="#7dcfff" stroke-width="3"/>
+<path d="M 20.2 167.0 V 186.0" fill="none" stroke="#7aa2f7" stroke-width="1.4"/>
+<text x="24.4" y="181" textLength="8.4" lengthAdjust="spacingAndGlyphs" fill="#7aa2f7">▸</text>
+<text x="41.2" y="181" textLength="8.4" lengthAdjust="spacingAndGlyphs" fill="#e0af68" font-weight="bold">M</text>
+<text x="58.0" y="181" textLength="33.6" lengthAdjust="spacingAndGlyphs" fill="#848cb5">src/</text>
+<text x="91.6" y="181" textLength="58.8" lengthAdjust="spacingAndGlyphs" fill="#c0caf5" font-weight="bold">cart.rs</text>
+<text x="368.8" y="181" textLength="16.8" lengthAdjust="spacingAndGlyphs" fill="#9ece6a">+6</text>
+<text x="394.0" y="181" textLength="16.8" lengthAdjust="spacingAndGlyphs" fill="#f7768e">-5</text>
+<path d="M 415.0 167.0 V 186.0" fill="none" stroke="#7aa2f7" stroke-width="1.4"/>
+<path d="M 423.4 167.0 V 186.0" fill="none" stroke="#4a5178" stroke-width="1.4"/>
+<text x="436.0" y="181" textLength="8.4" lengthAdjust="spacingAndGlyphs" fill="#848cb5">4</text>
+<path d="M 1019.8 167.0 V 186.0" fill="none" stroke="#7dcfff" stroke-width="3"/>
+<path d="M 20.2 186.0 V 205.0" fill="none" stroke="#7aa2f7" stroke-width="1.4"/>
+<text x="41.2" y="200" textLength="8.4" lengthAdjust="spacingAndGlyphs" fill="#f7768e" font-weight="bold">D</text>
+<text x="58.0" y="200" textLength="33.6" lengthAdjust="spacingAndGlyphs" fill="#848cb5">src/</text>
+<text x="91.6" y="200" textLength="84.0" lengthAdjust="spacingAndGlyphs" fill="#c0caf5">old_tax.rs</text>
+<text x="394.0" y="200" textLength="16.8" lengthAdjust="spacingAndGlyphs" fill="#f7768e">-3</text>
+<path d="M 415.0 186.0 V 205.0" fill="none" stroke="#7aa2f7" stroke-width="1.4"/>
+<path d="M 423.4 186.0 V 205.0" fill="none" stroke="#4a5178" stroke-width="1.4"/>
+<text x="436.0" y="200" textLength="8.4" lengthAdjust="spacingAndGlyphs" fill="#848cb5">5</text>
+<text x="469.6" y="200" textLength="25.2" lengthAdjust="spacingAndGlyphs" fill="#bb9af7">use</text>
+<text x="503.2" y="200" textLength="42.0" lengthAdjust="spacingAndGlyphs" fill="#bb9af7">crate</text>
+<text x="545.2" y="200" textLength="16.8" lengthAdjust="spacingAndGlyphs" fill="#848cb5">::</text>
+<text x="562.0" y="200" textLength="42.0" lengthAdjust="spacingAndGlyphs" fill="#c0caf5">money</text>
+<text x="604.0" y="200" textLength="16.8" lengthAdjust="spacingAndGlyphs" fill="#848cb5">::</text>
+<text x="620.8" y="200" textLength="42.0" lengthAdjust="spacingAndGlyphs" fill="#7dcfff">Money</text>
+<text x="662.8" y="200" textLength="8.4" lengthAdjust="spacingAndGlyphs" fill="#848cb5">;</text>
+<path d="M 1019.8 186.0 V 205.0" fill="none" stroke="#7dcfff" stroke-width="3"/>
+<path d="M 20.2 205.0 V 224.0" fill="none" stroke="#7aa2f7" stroke-width="1.4"/>
+<text x="41.2" y="219" textLength="8.4" lengthAdjust="spacingAndGlyphs" fill="#9ece6a" font-weight="bold">A</text>
+<text x="58.0" y="219" textLength="33.6" lengthAdjust="spacingAndGlyphs" fill="#848cb5">src/</text>
+<text x="91.6" y="219" textLength="50.4" lengthAdjust="spacingAndGlyphs" fill="#c0caf5">tax.rs</text>
+<text x="385.6" y="219" textLength="25.2" lengthAdjust="spacingAndGlyphs" fill="#9ece6a">+28</text>
+<path d="M 415.0 205.0 V 224.0" fill="none" stroke="#7aa2f7" stroke-width="1.4"/>
+<path d="M 423.4 205.0 V 224.0" fill="none" stroke="#4a5178" stroke-width="1.4"/>
+<text x="436.0" y="219" textLength="25.2" lengthAdjust="spacingAndGlyphs" fill="#9ece6a">6 +</text>
+<text x="469.6" y="219" textLength="25.2" lengthAdjust="spacingAndGlyphs" fill="#bb9af7">use</text>
+<text x="503.2" y="219" textLength="42.0" lengthAdjust="spacingAndGlyphs" fill="#bb9af7">crate</text>
+<text x="545.2" y="219" textLength="16.8" lengthAdjust="spacingAndGlyphs" fill="#848cb5">::</text>
+<text x="562.0" y="219" textLength="25.2" lengthAdjust="spacingAndGlyphs" fill="#c0caf5">tax</text>
+<text x="587.2" y="219" textLength="25.2" lengthAdjust="spacingAndGlyphs" fill="#848cb5">::{</text>
+<text x="612.4" y="219" textLength="58.8" lengthAdjust="spacingAndGlyphs" fill="#7dcfff">Country</text>
+<text x="671.2" y="219" textLength="8.4" lengthAdjust="spacingAndGlyphs" fill="#848cb5">,</text>
+<text x="688.0" y="219" textLength="33.6" lengthAdjust="spacingAndGlyphs" fill="#c0caf5">rate</text>
+<text x="721.6" y="219" textLength="16.8" lengthAdjust="spacingAndGlyphs" fill="#848cb5">};</text>
+<path d="M 1019.8 205.0 V 224.0" fill="none" stroke="#7dcfff" stroke-width="3"/>
+<path d="M 20.2 224.0 V 243.0" fill="none" stroke="#7aa2f7" stroke-width="1.4"/>
+<text x="41.2" y="238" textLength="8.4" lengthAdjust="spacingAndGlyphs" fill="#9ece6a" font-weight="bold">A</text>
+<text x="58.0" y="238" textLength="58.8" lengthAdjust="spacingAndGlyphs" fill="#c0caf5">target/</text>
+<text x="125.2" y="238" textLength="218.4" lengthAdjust="spacingAndGlyphs" fill="#848cb5">(40 files, ignored by Git)</text>
+<path d="M 415.0 224.0 V 243.0" fill="none" stroke="#7aa2f7" stroke-width="1.4"/>
+<path d="M 423.4 224.0 V 243.0" fill="none" stroke="#4a5178" stroke-width="1.4"/>
+<text x="436.0" y="238" textLength="8.4" lengthAdjust="spacingAndGlyphs" fill="#848cb5">7</text>
+<path d="M 1019.8 224.0 V 243.0" fill="none" stroke="#7dcfff" stroke-width="3"/>
+<path d="M 20.2 243.0 V 262.0" fill="none" stroke="#7aa2f7" stroke-width="1.4"/>
+<text x="41.2" y="257" textLength="8.4" lengthAdjust="spacingAndGlyphs" fill="#9ece6a" font-weight="bold">A</text>
+<text x="58.0" y="257" textLength="50.4" lengthAdjust="spacingAndGlyphs" fill="#848cb5">tests/</text>
+<text x="108.4" y="257" textLength="67.2" lengthAdjust="spacingAndGlyphs" fill="#c0caf5">total.py</text>
+<path d="M 234.4 252.5 Q 230.2 252.5 230.2 262.0M234.4 252.5h571.2M 805.6 252.5 Q 809.8 252.5 809.8 262.0" fill="none" stroke="#7aa2f7" stroke-width="1.4"/>
+<path d="M 1019.8 243.0 V 262.0" fill="none" stroke="#7dcfff" stroke-width="3"/>
+<path d="M 20.2 262.0 V 281.0" fill="none" stroke="#7aa2f7" stroke-width="1.4"/>
+<path d="M 230.2 262.0 V 281.0" fill="none" stroke="#7aa2f7" stroke-width="1.4"/>
+<text x="251.2" y="276" textLength="134.4" lengthAdjust="spacingAndGlyphs" fill="#c0caf5" font-weight="bold">Keep all changes</text>
+<text x="620.8" y="276" textLength="134.4" lengthAdjust="spacingAndGlyphs" fill="#7aa2f7" font-weight="bold">46 files changed</text>
+<text x="788.8" y="276" textLength="8.4" lengthAdjust="spacingAndGlyphs" fill="#848cb5">×</text>
+<path d="M 809.8 262.0 V 281.0" fill="none" stroke="#7aa2f7" stroke-width="1.4"/>
+<path d="M 1019.8 262.0 V 281.0" fill="none" stroke="#7dcfff" stroke-width="3"/>
+<path d="M 20.2 281.0 V 300.0" fill="none" stroke="#7aa2f7" stroke-width="1.4"/>
+<path d="M 230.2 281.0 V 300.0" fill="none" stroke="#7aa2f7" stroke-width="1.4"/>
+<path d="M251.2 290.5h537.6" fill="none" stroke="#4a5178" stroke-width="1.4"/>
+<path d="M 809.8 281.0 V 300.0" fill="none" stroke="#7aa2f7" stroke-width="1.4"/>
+<text x="814.0" y="295" textLength="201.6" lengthAdjust="spacingAndGlyphs" fill="#848cb5">························</text>
+<path d="M 1019.8 281.0 V 300.0" fill="none" stroke="#7dcfff" stroke-width="3"/>
+<path d="M 20.2 300.0 V 319.0" fill="none" stroke="#7aa2f7" stroke-width="1.4"/>
+<path d="M 230.2 300.0 V 319.0" fill="none" stroke="#7aa2f7" stroke-width="1.4"/>
+<path d="M 809.8 300.0 V 319.0" fill="none" stroke="#7aa2f7" stroke-width="1.4"/>
+<path d="M 1019.8 300.0 V 319.0" fill="none" stroke="#7dcfff" stroke-width="3"/>
+<path d="M 20.2 319.0 V 338.0" fill="none" stroke="#7aa2f7" stroke-width="1.4"/>
+<path d="M 230.2 319.0 V 338.0" fill="none" stroke="#7aa2f7" stroke-width="1.4"/>
+<text x="251.2" y="333" textLength="344.4" lengthAdjust="spacingAndGlyphs" fill="#c0caf5">This writes all changes of the session to</text>
+<path d="M 809.8 319.0 V 338.0" fill="none" stroke="#7aa2f7" stroke-width="1.4"/>
+<path d="M 1019.8 319.0 V 338.0" fill="none" stroke="#7dcfff" stroke-width="3"/>
+<path d="M 20.2 338.0 V 357.0" fill="none" stroke="#7aa2f7" stroke-width="1.4"/>
+<path d="M 230.2 338.0 V 357.0" fill="none" stroke="#7aa2f7" stroke-width="1.4"/>
+<text x="251.2" y="352" textLength="92.4" lengthAdjust="spacingAndGlyphs" fill="#7aa2f7" font-weight="bold">~/code/shop</text>
+<path d="M 809.8 338.0 V 357.0" fill="none" stroke="#7aa2f7" stroke-width="1.4"/>
+<path d="M 1019.8 338.0 V 357.0" fill="none" stroke="#7dcfff" stroke-width="3"/>
+<path d="M 20.2 357.0 V 376.0" fill="none" stroke="#7aa2f7" stroke-width="1.4"/>
+<path d="M 230.2 357.0 V 376.0" fill="none" stroke="#7aa2f7" stroke-width="1.4"/>
+<path d="M 809.8 357.0 V 376.0" fill="none" stroke="#7aa2f7" stroke-width="1.4"/>
+<text x="814.0" y="371" textLength="25.2" lengthAdjust="spacingAndGlyphs" fill="#848cb5" font-style="italic">rt.</text>
+<path d="M 1019.8 357.0 V 376.0" fill="none" stroke="#7dcfff" stroke-width="3"/>
+<path d="M 20.2 376.0 V 395.0" fill="none" stroke="#7aa2f7" stroke-width="1.4"/>
+<path d="M 230.2 376.0 V 395.0" fill="none" stroke="#7aa2f7" stroke-width="1.4"/>
+<text x="595.6" y="390" textLength="50.4" lengthAdjust="spacingAndGlyphs" fill="#c0caf5">Cancel</text>
+<text x="696.4" y="390" textLength="84.0" lengthAdjust="spacingAndGlyphs" fill="#11131c" font-weight="bold">Keep all ↵</text>
+<path d="M 809.8 376.0 V 395.0" fill="none" stroke="#7aa2f7" stroke-width="1.4"/>
+<path d="M 1019.8 376.0 V 395.0" fill="none" stroke="#7dcfff" stroke-width="3"/>
+<path d="M 20.2 395.0 V 414.0" fill="none" stroke="#7aa2f7" stroke-width="1.4"/>
+<path d="M 230.2 395.0 V 414.0" fill="none" stroke="#7aa2f7" stroke-width="1.4"/>
+<path d="M 809.8 395.0 V 414.0" fill="none" stroke="#7aa2f7" stroke-width="1.4"/>
+<text x="814.0" y="409" textLength="33.6" lengthAdjust="spacingAndGlyphs" fill="#e0af68">item</text>
+<text x="847.6" y="409" textLength="8.4" lengthAdjust="spacingAndGlyphs" fill="#848cb5">|</text>
+<text x="864.4" y="409" textLength="33.6" lengthAdjust="spacingAndGlyphs" fill="#c0caf5">item</text>
+<text x="898.0" y="409" textLength="8.4" lengthAdjust="spacingAndGlyphs" fill="#848cb5">.</text>
+<text x="906.4" y="409" textLength="42.0" lengthAdjust="spacingAndGlyphs" fill="#c0caf5">price</text>
+<text x="948.4" y="409" textLength="16.8" lengthAdjust="spacingAndGlyphs" fill="#848cb5">).</text>
+<text x="965.2" y="409" textLength="25.2" lengthAdjust="spacingAndGlyphs" fill="#7aa2f7">sum</text>
+<text x="990.4" y="409" textLength="16.8" lengthAdjust="spacingAndGlyphs" fill="#848cb5">()</text>
+<text x="1007.2" y="409" textLength="8.4" lengthAdjust="spacingAndGlyphs" fill="#7dcfff">›</text>
+<path d="M 1019.8 395.0 V 414.0" fill="none" stroke="#7dcfff" stroke-width="3"/>
+<path d="M 20.2 414.0 V 433.0" fill="none" stroke="#7aa2f7" stroke-width="1.4"/>
+<path d="M 230.2 414.0 Q 230.2 423.5 234.4 423.5M234.4 423.5h571.2M 809.8 414.0 Q 809.8 423.5 805.6 423.5" fill="none" stroke="#7aa2f7" stroke-width="1.4"/>
+<path d="M 1019.8 414.0 V 433.0" fill="none" stroke="#7dcfff" stroke-width="3"/>
+<path d="M 20.2 433.0 V 452.0" fill="none" stroke="#7aa2f7" stroke-width="1.4"/>
+<path d="M 415.0 433.0 V 452.0" fill="none" stroke="#7aa2f7" stroke-width="1.4"/>
+<path d="M 423.4 433.0 V 452.0" fill="none" stroke="#4a5178" stroke-width="1.4"/>
+<text x="427.6" y="447" textLength="33.6" lengthAdjust="spacingAndGlyphs" fill="#f7768e">31 -</text>
+<text x="536.8" y="447" textLength="25.2" lengthAdjust="spacingAndGlyphs" fill="#c0caf5">sum</text>
+<path d="M 1019.8 433.0 V 452.0" fill="none" stroke="#7dcfff" stroke-width="3"/>
+<path d="M 20.2 452.0 V 471.0" fill="none" stroke="#7aa2f7" stroke-width="1.4"/>
+<path d="M 415.0 452.0 V 471.0" fill="none" stroke="#7aa2f7" stroke-width="1.4"/>
+<path d="M 423.4 452.0 V 471.0" fill="none" stroke="#4a5178" stroke-width="1.4"/>
+<text x="427.6" y="466" textLength="33.6" lengthAdjust="spacingAndGlyphs" fill="#9ece6a">28 +</text>
+<text x="503.2" y="466" textLength="420.0" lengthAdjust="spacingAndGlyphs" fill="#848cb5" font-style="italic">/// The price of everything in the cart, with tax.</text>
+<path d="M 1019.8 452.0 V 471.0" fill="none" stroke="#7dcfff" stroke-width="3"/>
+<path d="M 20.2 471.0 V 490.0" fill="none" stroke="#7aa2f7" stroke-width="1.4"/>
+<path d="M 415.0 471.0 V 490.0" fill="none" stroke="#7aa2f7" stroke-width="1.4"/>
+<path d="M 423.4 471.0 V 490.0" fill="none" stroke="#4a5178" stroke-width="1.4"/>
+<text x="427.6" y="485" textLength="33.6" lengthAdjust="spacingAndGlyphs" fill="#9ece6a">29 +</text>
+<text x="503.2" y="485" textLength="25.2" lengthAdjust="spacingAndGlyphs" fill="#bb9af7">pub</text>
+<text x="536.8" y="485" textLength="16.8" lengthAdjust="spacingAndGlyphs" fill="#bb9af7">fn</text>
+<text x="562.0" y="485" textLength="42.0" lengthAdjust="spacingAndGlyphs" fill="#7aa2f7">total</text>
+<text x="604.0" y="485" textLength="8.4" lengthAdjust="spacingAndGlyphs" fill="#848cb5">(</text>
+<text x="612.4" y="485" textLength="8.4" lengthAdjust="spacingAndGlyphs" fill="#7dcfff">&amp;</text>
+<text x="620.8" y="485" textLength="33.6" lengthAdjust="spacingAndGlyphs" fill="#e0af68">self</text>
+<text x="654.4" y="485" textLength="8.4" lengthAdjust="spacingAndGlyphs" fill="#c0caf5">,</text>
+<text x="671.2" y="485" textLength="58.8" lengthAdjust="spacingAndGlyphs" fill="#e0af68">country</text>
+<text x="730.0" y="485" textLength="8.4" lengthAdjust="spacingAndGlyphs" fill="#848cb5">:</text>
+<text x="746.8" y="485" textLength="58.8" lengthAdjust="spacingAndGlyphs" fill="#7dcfff">Country</text>
+<text x="805.6" y="485" textLength="8.4" lengthAdjust="spacingAndGlyphs" fill="#848cb5">)</text>
+<text x="822.4" y="485" textLength="16.8" lengthAdjust="spacingAndGlyphs" fill="#848cb5">-&gt;</text>
+<text x="847.6" y="485" textLength="42.0" lengthAdjust="spacingAndGlyphs" fill="#7dcfff">Money</text>
+<text x="898.0" y="485" textLength="8.4" lengthAdjust="spacingAndGlyphs" fill="#848cb5">{</text>
+<path d="M 1019.8 471.0 V 490.0" fill="none" stroke="#7dcfff" stroke-width="3"/>
+<path d="M 20.2 490.0 V 509.0" fill="none" stroke="#7aa2f7" stroke-width="1.4"/>
+<path d="M 415.0 490.0 V 509.0" fill="none" stroke="#7aa2f7" stroke-width="1.4"/>
+<path d="M 423.4 490.0 V 509.0" fill="none" stroke="#4a5178" stroke-width="1.4"/>
+<text x="427.6" y="504" textLength="33.6" lengthAdjust="spacingAndGlyphs" fill="#9ece6a">30 +</text>
+<text x="536.8" y="504" textLength="25.2" lengthAdjust="spacingAndGlyphs" fill="#bb9af7">let</text>
+<text x="570.4" y="504" textLength="25.2" lengthAdjust="spacingAndGlyphs" fill="#c0caf5">sum</text>
+<text x="595.6" y="504" textLength="8.4" lengthAdjust="spacingAndGlyphs" fill="#848cb5">:</text>
+<text x="612.4" y="504" textLength="42.0" lengthAdjust="spacingAndGlyphs" fill="#7dcfff">Money</text>
+<text x="662.8" y="504" textLength="8.4" lengthAdjust="spacingAndGlyphs" fill="#7dcfff">=</text>
+<text x="679.6" y="504" textLength="33.6" lengthAdjust="spacingAndGlyphs" fill="#ff9e64">self</text>
+<text x="713.2" y="504" textLength="8.4" lengthAdjust="spacingAndGlyphs" fill="#848cb5">.</text>
+<text x="721.6" y="504" textLength="42.0" lengthAdjust="spacingAndGlyphs" fill="#c0caf5">items</text>
+<text x="763.6" y="504" textLength="8.4" lengthAdjust="spacingAndGlyphs" fill="#848cb5">.</text>
+<text x="772.0" y="504" textLength="33.6" lengthAdjust="spacingAndGlyphs" fill="#7aa2f7">iter</text>
+<text x="805.6" y="504" textLength="25.2" lengthAdjust="spacingAndGlyphs" fill="#848cb5">().</text>
+<text x="830.8" y="504" textLength="25.2" lengthAdjust="spacingAndGlyphs" fill="#7aa2f7">map</text>
+<text x="856.0" y="504" textLength="16.8" lengthAdjust="spacingAndGlyphs" fill="#848cb5">(|</text>
+<text x="872.8" y="504" textLength="33.6" lengthAdjust="spacingAndGlyphs" fill="#e0af68">item</text>
+<text x="906.4" y="504" textLength="8.4" lengthAdjust="spacingAndGlyphs" fill="#848cb5">|</text>
+<text x="923.2" y="504" textLength="33.6" lengthAdjust="spacingAndGlyphs" fill="#c0caf5">item</text>
+<text x="956.8" y="504" textLength="8.4" lengthAdjust="spacingAndGlyphs" fill="#848cb5">.</text>
+<text x="965.2" y="504" textLength="42.0" lengthAdjust="spacingAndGlyphs" fill="#c0caf5">price</text>
+<text x="1007.2" y="504" textLength="8.4" lengthAdjust="spacingAndGlyphs" fill="#7dcfff">›</text>
+<path d="M 1019.8 490.0 V 509.0" fill="none" stroke="#7dcfff" stroke-width="3"/>
+<path d="M 20.2 509.0 V 528.0" fill="none" stroke="#7aa2f7" stroke-width="1.4"/>
+<path d="M 415.0 509.0 V 528.0" fill="none" stroke="#7aa2f7" stroke-width="1.4"/>
+<path d="M 423.4 509.0 V 528.0" fill="none" stroke="#4a5178" stroke-width="1.4"/>
+<text x="427.6" y="523" textLength="33.6" lengthAdjust="spacingAndGlyphs" fill="#9ece6a">31 +</text>
+<text x="536.8" y="523" textLength="25.2" lengthAdjust="spacingAndGlyphs" fill="#c0caf5">log</text>
+<text x="562.0" y="523" textLength="16.8" lengthAdjust="spacingAndGlyphs" fill="#848cb5">::</text>
+<text x="578.8" y="523" textLength="42.0" lengthAdjust="spacingAndGlyphs" fill="#c0caf5">debug</text>
+<text x="620.8" y="523" textLength="8.4" lengthAdjust="spacingAndGlyphs" fill="#7dcfff">!</text>
+<text x="629.2" y="523" textLength="8.4" lengthAdjust="spacingAndGlyphs" fill="#848cb5">(</text>
+<text x="637.6" y="523" textLength="210.0" lengthAdjust="spacingAndGlyphs" fill="#9ece6a">&quot;total: {sum} before tax&quot;</text>
+<text x="847.6" y="523" textLength="16.8" lengthAdjust="spacingAndGlyphs" fill="#848cb5">);</text>
+<path d="M 1019.8 509.0 V 528.0" fill="none" stroke="#7dcfff" stroke-width="3"/>
+<path d="M 20.2 528.0 V 547.0" fill="none" stroke="#7aa2f7" stroke-width="1.4"/>
+<path d="M 415.0 528.0 V 547.0" fill="none" stroke="#7aa2f7" stroke-width="1.4"/>
+<path d="M 423.4 528.0 V 547.0" fill="none" stroke="#4a5178" stroke-width="1.4"/>
+<text x="427.6" y="542" textLength="33.6" lengthAdjust="spacingAndGlyphs" fill="#9ece6a">32 +</text>
+<text x="536.8" y="542" textLength="25.2" lengthAdjust="spacingAndGlyphs" fill="#c0caf5">sum</text>
+<text x="570.4" y="542" textLength="8.4" lengthAdjust="spacingAndGlyphs" fill="#7dcfff">*</text>
+<text x="587.2" y="542" textLength="8.4" lengthAdjust="spacingAndGlyphs" fill="#848cb5">(</text>
+<text x="595.6" y="542" textLength="25.2" lengthAdjust="spacingAndGlyphs" fill="#ff9e64">1.0</text>
+<text x="629.2" y="542" textLength="8.4" lengthAdjust="spacingAndGlyphs" fill="#7dcfff">+</text>
+<text x="646.0" y="542" textLength="33.6" lengthAdjust="spacingAndGlyphs" fill="#7aa2f7">rate</text>
+<text x="679.6" y="542" textLength="8.4" lengthAdjust="spacingAndGlyphs" fill="#848cb5">(</text>
+<text x="688.0" y="542" textLength="58.8" lengthAdjust="spacingAndGlyphs" fill="#c0caf5">country</text>
+<text x="746.8" y="542" textLength="16.8" lengthAdjust="spacingAndGlyphs" fill="#848cb5">))</text>
+<path d="M 1019.8 528.0 V 547.0" fill="none" stroke="#7dcfff" stroke-width="3"/>
+<path d="M 20.2 547.0 V 566.0" fill="none" stroke="#7aa2f7" stroke-width="1.4"/>
+<path d="M 415.0 547.0 V 566.0" fill="none" stroke="#7aa2f7" stroke-width="1.4"/>
+<path d="M 423.4 547.0 V 566.0" fill="none" stroke="#4a5178" stroke-width="1.4"/>
+<text x="427.6" y="561" textLength="16.8" lengthAdjust="spacingAndGlyphs" fill="#848cb5">33</text>
+<text x="503.2" y="561" textLength="8.4" lengthAdjust="spacingAndGlyphs" fill="#848cb5">}</text>
+<path d="M 1019.8 547.0 V 566.0" fill="none" stroke="#7dcfff" stroke-width="3"/>
+<path d="M 20.2 566.0 V 585.0" fill="none" stroke="#7aa2f7" stroke-width="1.4"/>
+<path d="M 415.0 566.0 V 585.0" fill="none" stroke="#7aa2f7" stroke-width="1.4"/>
+<path d="M 423.4 566.0 V 585.0" fill="none" stroke="#4a5178" stroke-width="1.4"/>
+<text x="427.6" y="580" textLength="16.8" lengthAdjust="spacingAndGlyphs" fill="#848cb5">34</text>
+<path d="M 1019.8 566.0 V 585.0" fill="none" stroke="#4a5178" stroke-width="1.4"/>
+<path d="M 20.2 585.0 Q 20.2 594.5 24.4 594.5M24.4 594.5h386.4M 415.0 585.0 Q 415.0 594.5 410.8 594.5" fill="none" stroke="#7aa2f7" stroke-width="1.4"/>
+<path d="M 423.4 585.0 Q 423.4 594.5 427.6 594.5M427.6 594.5h487.2" fill="none" stroke="#4a5178" stroke-width="1.4"/>
+<text x="923.2" y="599" textLength="84.0" lengthAdjust="spacingAndGlyphs" fill="#848cb5">1-24 of 25</text>
+<path d="M 1019.8 585.0 Q 1019.8 594.5 1015.6 594.5" fill="none" stroke="#4a5178" stroke-width="1.4"/>
+<text x="24.4" y="618" textLength="42.0" lengthAdjust="spacingAndGlyphs" fill="#c0caf5" font-weight="bold">Enter</text>
+<text x="74.8" y="618" textLength="33.6" lengthAdjust="spacingAndGlyphs" fill="#848cb5">open</text>
+<text x="125.2" y="618" textLength="8.4" lengthAdjust="spacingAndGlyphs" fill="#c0caf5" font-weight="bold">/</text>
+<text x="142.0" y="618" textLength="50.4" lengthAdjust="spacingAndGlyphs" fill="#848cb5">filter</text>
+<text x="209.2" y="618" textLength="8.4" lengthAdjust="spacingAndGlyphs" fill="#c0caf5" font-weight="bold">?</text>
+<text x="226.0" y="618" textLength="33.6" lengthAdjust="spacingAndGlyphs" fill="#848cb5">help</text>
+<text x="276.4" y="618" textLength="25.2" lengthAdjust="spacingAndGlyphs" fill="#c0caf5" font-weight="bold">Tab</text>
+<text x="310.0" y="618" textLength="84.0" lengthAdjust="spacingAndGlyphs" fill="#848cb5">other view</text>
+<text x="646.0" y="618" textLength="84.0" lengthAdjust="spacingAndGlyphs" fill="#11131c" font-weight="bold">k keep all</text>
+<text x="755.2" y="618" textLength="109.2" lengthAdjust="spacingAndGlyphs" fill="#f7768e">d discard all</text>
+<text x="889.6" y="618" textLength="117.6" lengthAdjust="spacingAndGlyphs" fill="#c0caf5">q decide later</text>
+</g>
+</svg>

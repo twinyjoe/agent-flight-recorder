@@ -33,18 +33,24 @@ It exits with the agent's exit status, or 128 plus the signal number. If `record
 ## Review screen
 
 ```text
- Session 7f3a · claude · ~/code/shop · 14 min
- 12 files changed · 38 commands
-┌ Files ───────────────────┬ src/cart.rs ───────────────────────┐
-│ M src/cart.rs     +24 -3 │  41   fn total(&self) -> Money {   │
-│ A src/tax.rs      +80    │  42 -     self.items.sum()         │
-│ D src/old_tax.rs     -61 │  42 +     self.items.sum() + tax   │
-│ A target/ (1,204 files)  │  43   }                            │
-└──────────────────────────┴────────────────────────────────────┘
- Tab commands   Enter open   / filter   k keep all   d discard all   q decide later
+╭──────────────────────────────────────────────────────────────────────────────╮
+│ Agent Flight Recorder  Session 7f3a · claude · ~/code/shop · 14 min          │
+╰──────────────────────────────────────────────────────────────────────────────╯
+  Files   Commands   12 files changed · 38 commands
+╭ Files ───────────────────────╮╭ src/cart.rs ─────────────────────────── Rust ╮
+│▸ M src/cart.rs         +1 -1 ││··· 40 unchanged lines ·······················┃
+│  A src/tax.rs            +80 ││41   fn total(&self) -> Money {               ┃
+│  D src/old_tax.rs        -61 ││42 -     self.items.sum()                     │
+│  A target/ (1,204 files)     ││42 +     self.items.sum() + tax               │
+╰──────────────────────────────╯╰──────────────────────────────── 1-4 of 12 ───╯
+ Enter open  / filter  ? help       k keep all   d discard all   q decide later
 ```
 
+Joe chose the look on 2026-12-27, from pictures of Docker Sandboxes: rounded borders, a clear blue for what is active, filled buttons, small labels, and boxes with a cross. Below 30 lines, the title has no box around it.
+
 The screen opens after `run` if stdin and stderr are a terminal, and in `review` if stdout is one as well. With `TERM=dumb`, in a window below 64×14 and for a keep that was interrupted, the plain text and its question appear instead. After the choice, the screen closes and the result is printed as text. What the user has to know before deciding, such as an interrupted recorder, is above the list.
+
+**Code.** Coloured by language, as in an editor. The label at the top right names the language. Added and removed lines have a green or red background, and within a line that replaces a similar one, the words that differ stand out. The text is there at once and the colours follow. Lines over 400 characters and the rest of very long files stay without. What Claude ran is coloured as a shell script when it is opened.
 
 **Files view.** A list and a diff. Letters `A`, `M`, `D` for added, modified, deleted. Binary files show sizes instead of a diff. Gitignored directories collapse to one row with a count **[A]**.
 
@@ -125,17 +131,31 @@ The line after a run counts the same way: "6 commands from Claude started 19 pro
 | Esc | Back, or clear the filter |
 | Tab | Switch between files and commands |
 | `/` | Type a filter. Enter goes back to the list and leaves the filter on |
+| `n` / `p` | With a row open, go to the next or previous one |
+| `?` | List the keys. Any key closes the list and does nothing else |
 | `k` | Keep all |
 | `d` | Discard all |
 | `q`, Ctrl-C | Leave the session pending |
 
 `k` is keep, so do not also bind vim-style `j`/`k` movement.
 
+## Mouse
+
+Everything also works with the mouse, except typing.
+
+- A click on a row selects it, and opens it if the detail is not next to the list. Tabs, buttons, the keys in the last line and the cross of a box can be clicked too.
+- A button acts when the mouse button is released on it, so the user can still move away.
+- The wheel scrolls what is under the mouse and leaves the selected row as it is. The bars on the right border can be dragged.
+- While a box is open, nothing below it reacts.
+- The terminal cannot select text meanwhile, unless the user holds Shift, which works in most terminals. The help says so.
+
 ## Confirmations
 
-- Keep: the user types `keep`, in a question that names the project path, under the list with the number of changes.
-- In the screen, `k` and `d` open a box in which the user types the word. Esc closes it.
-- Discard: cannot be undone, so the user types `discard`. **[A]** Enter, Ctrl-C or the end of the input leave the session pending. Anything else asks again.
+- In the screen, `k` and `d` open a box. Esc, Cancel and the cross close it.
+- Keep, in the screen: a box that names the project path, with the buttons Cancel and Keep all. Enter presses the one with the arrow, first Keep all; Tab and the arrow keys switch. Joe chose this on 2026-12-27 instead of typing `keep`.
+- Text that was meant for the agent must not keep anything. So Keep all does nothing for the first 0.4 seconds, and any letter moves the arrow to Cancel.
+- Keep, as text: the user types `keep`, under the list with the number of changes.
+- Discard: cannot be undone, so the user types `discard` everywhere. In the screen, Enter or the button then does it. **[A]** In the text question, Enter, Ctrl-C or the end of the input leave the session pending, and anything else asks again.
 - No changes: nothing is asked, and the session closes as discarded.
 - Conflict: list the files that also changed outside the session, and say to move the user's version away. Keep is unavailable until then; the session stays pending. Where the user may only have deleted a file, or changed something else in a folder, ask once more instead.
 
@@ -154,8 +174,10 @@ The line after a run counts the same way: "6 commands from Claude started 19 pro
 
 ## Appearance
 
-- Use the terminal's own 16 colours so it works on light and dark themes, and respect `NO_COLOR`.
-- Never rely on colour alone: `A`/`M`/`D` and `+`/`-` always carry the meaning.
+- The colours are in `theme.rs`, for a dark and a light background. The terminal's own background stays. A terminal that reports it in `COLORFGBG` gets the right set, others the dark one; `RECORDER_THEME=light` or `dark` decides otherwise.
+- Terminals with 256 colours get the closest ones, and others the terminal's own 16. Respect `NO_COLOR`.
+- Text on one of our backgrounds always has one of our colours. A test checks the contrast.
+- Never rely on colour alone: `A`/`M`/`D`, `+`/`-`, `▸` for the selected row and `↵` for the button that Enter presses always carry the meaning.
 - Usable at 80×24. Below 100 columns, show the list and diff one at a time.
 - Without an interactive terminal, print the summary as plain text and leave the session pending.
 - Escape control characters in file names and arguments before drawing them. The agent chooses those strings, and raw ones could alter the display.

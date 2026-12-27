@@ -7,7 +7,7 @@
 - Stable Rust, latest edition, pinned in `rust-toolchain.toml`.
 - The kernel-side crate, `crates/recorder-ebpf`, needs a nightly with `rust-src`, pinned in its own `rust-toolchain.toml`, and `bpf-linker` 0.13.0. It is not part of the workspace: the build script of `recorder-bpf` builds it. So building the whole workspace needs both tools.
 - `Cargo.lock` is committed.
-- Versions current on crates.io on 2026-12-26: `aya` 0.16.0, `aya-ebpf` 0.3.0, `landlock` 0.4.8, `ratatui` 0.30.2, `similar` 3.3.0, `clap` 4.6.10, `nix` 0.32.0. `aya` and `ratatui` are pre-1.0, so expect breaking changes on a minor version bump.
+- Versions current on crates.io on 2026-12-26: `aya` 0.16.0, `aya-ebpf` 0.3.0, `landlock` 0.4.8, `ratatui` 0.30.2, `similar` 3.3.0, `syntect` 5.3.0, `two-face` 0.5.3, `clap` 4.6.10, `nix` 0.32.0. `aya` and `ratatui` are pre-1.0, so expect breaking changes on a minor version bump.
 
 ## Checks
 

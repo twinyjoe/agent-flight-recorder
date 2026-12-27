@@ -57,7 +57,8 @@ Each one is small and throwaway. Its result goes into `architecture.md`.
 
 - [ ] M4: Landlock write limits
 - [ ] M5: network recording
-- [ ] Improve the look and use of the review screen. Joe asked for this on 2026-12-27, for later; what exactly is open
+- [x] Improve the look and use of the review screen: blue style, coloured code, buttons and mouse
+- [ ] Ideas for the review screen: files as a tree, more unchanged lines on request, old and new side by side, search inside a diff
 - [ ] Ideas: keep per file, other agents, undo after keep
 
 ## Decisions
@@ -76,6 +77,7 @@ Each one is small and throwaway. Its result goes into `architecture.md`.
 | 2026-12-26 | Licence: `MIT OR Apache-2.0`; kernel-side eBPF code `MIT OR GPL-2.0`, declared as `Dual MIT/GPL` | Joe |
 | 2026-12-26 | MVP accepts that direct renames of existing directories fail with `EXDEV` in the overlay, and tells users | Joe |
 | 2026-12-27 | M2 plan approved: `aya` and `aya-ebpf`; fork events in the log; `recorder commands [id]`; `recorder run` stops without the helper unless `--no-commands` is given; nightly Rust pinned to `nightly-2026-12-25` | Joe |
+| 2026-12-27 | The review screen follows the look of Docker Sandboxes, in blue. `syntect` and `two-face` colour the code. In the screen, keep needs a button or Enter instead of the typed word; `discard` is still typed | Joe |
 | 2026-12-27 | M3 plan approved: `ratatui` with `crossterm`, and `similar`; Claude Code's housekeeping is folded, with `recorder commands --all`; the screen only decides, and the M1 code keeps or discards; `keep` and `discard` are still typed | Joe |
 
 ## Assumptions to confirm
@@ -97,6 +99,7 @@ Joe confirmed the four main ones on 2026-12-26; they are under Decisions. These 
 
 ## Log
 
+- 2026-12-27: New look for the review screen, from pictures that Joe chose: coloured code, changed words within a line, tabs, buttons, boxes, scroll bars, the mouse, `n` and `p`, and a list of the keys. Tried in `tmux` with 16, 256 and all colours, on dark and light, and without colours; Joe has not tried it yet. The pictures in `docs/` are new, again from a scripted demo session.
 - 2026-12-27: README for GitHub, with two pictures in `docs/` drawn from the real screen in a scripted demo session. The install steps were tried in a temporary folder, except the two `sudo` commands, which CI runs. Update the pictures when the review screen changes.
 - 2026-12-27: M3 is done, and with it the MVP. Joe ran a real Claude Code session on a temporary Git project, kept it and was satisfied. No events were lost, the log has both of Claude's commands as in Claude Code's own transcript, and the project has the expected edit, new files, deletion and executable script. Discard, crashes, links and "unchanged until keep" were not part of this session; tests cover them, and M1 had a real session that was discarded. The M3 plan was deleted, as planned; `architecture.md` and `ui-context.md` have the lasting facts.
 - 2026-12-27: M3 step 4: the commands view, with everything about a command when it is opened, and the filter. The filter also searches what is folded, so that nothing can hide there.

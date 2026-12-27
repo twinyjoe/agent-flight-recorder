@@ -1,24 +1,25 @@
-//! What is on the screen, and what the keys do. Knows nothing about terminals or
-//! files, so that tests can draw into memory.
+//! What is on the screen, and what the keys and the mouse do. Knows nothing about
+//! terminals or files, so that tests can draw into memory.
+
+mod boxes;
+mod draw;
+mod fit;
 
 use std::collections::HashMap;
+use std::time::{Duration, Instant};
 
-use ratatui::Frame;
-use ratatui::crossterm::event::{KeyCode, KeyEvent, KeyModifiers};
-use ratatui::layout::{Constraint, Layout, Position, Rect};
-use ratatui::style::{Color, Modifier, Style};
-use ratatui::text::{Line, Span};
-use ratatui::widgets::{Block, Clear, Paragraph};
-use recorder_core::changes::Kind;
-use recorder_core::diff::LineKind;
+use ratatui::crossterm::event::{
+    KeyCode, KeyEvent, KeyModifiers, MouseButton, MouseEvent, MouseEventKind,
+};
+use ratatui::layout::{Position, Rect};
 use recorder_core::display;
 use recorder_core::history::Entry;
 use recorder_core::summary::Row;
 
-use super::detail::{self, Detail, Done, Wanted};
+use super::detail::{Detail, Done, Wanted};
+use super::theme::Theme;
 use super::{Answer, Subject};
-use crate::commands::{DEPTH_MAX, HEADING, columns, duration};
-use crate::report::{self, Label, letter, number};
+use crate::report;
 
 /// A smaller window cannot show the question.
 pub const WIDTH_MIN: u16 = 64;
@@ -27,13 +28,19 @@ pub const HEIGHT_MIN: u16 = 14;
 const WIDTH_BOTH: u16 = 100;
 /// Columns that Left and Right move by.
 const STEP: usize = 10;
-/// Longer than both words.
+/// Lines that one step of the mouse wheel moves by.
+const WHEEL: usize = 3;
+/// What the user types to discard.
+const WORD: &str = "discard";
 const TYPED_MAX: usize = 20;
+/// Keep needs only one more key. So that key does not count right after the
+/// question has appeared: it may belong to a text that was meant for the agent.
+const CALM: Duration = Duration::from_millis(400);
 const FILTER_MAX: usize = 100;
 
 pub struct View<'a> {
     subject: &'a Subject<'a>,
-    colours: bool,
+    theme: Theme,
     /// How many commands there were, in many and in few words.
     commands: [String; 2],
     tab: Tab,
@@ -45,6 +52,10 @@ pub struct View<'a> {
     /// Whether the user is typing a filter.
     filtering: bool,
     question: Option<Question>,
+    /// Whether the list of keys is open.
+    helping: bool,
+    /// Where the left mouse button went down, until it goes up.
+    pressed: Option<(Rect, Target)>,
     /// Of a file, with the row that it belongs to, which may not be the selected
     /// one.
     detail: Option<(usize, Detail)>,
@@ -55,12 +66,35 @@ pub struct View<'a> {
 
     // Known since the last drawing.
     detail_height: usize,
+    /// What the mouse can reach. The last ones cover the others.
+    targets: Vec<(Rect, Target)>,
     /// Whether some line in the window goes on to the right.
     more_right: bool,
     too_small: bool,
+    /// Whether the list and the detail are next to each other.
+    side_by_side: bool,
 }
 
-#[derive(Clone, Copy, PartialEq, Eq)]
+/// Something that the mouse can click or scroll.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Target {
+    Tab(Tab),
+    List,
+    /// A place in the rows of the list.
+    Row(usize),
+    ListBar,
+    Detail,
+    DetailBar,
+    /// Does the same as this key.
+    Key(KeyCode),
+    /// The buttons of a question.
+    Yes,
+    No,
+    /// What an open box covers.
+    Nothing,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum Tab {
     Files,
     Commands,
@@ -75,6 +109,9 @@ struct List {
     /// These two are places in `rows`. The second is the first in the window.
     selected: usize,
     first: usize,
+    /// Whether the wheel has moved the window, so that the selected row may be
+    /// outside.
+    loose: bool,
     /// Whether the user has opened the selected row, so that the keys move there.
     opened: bool,
     /// The first line and column of its detail in the window.
@@ -90,6 +127,7 @@ impl List {
     }
 
     fn select(&mut self, place: usize) {
+        self.loose = false;
         let place = place.min(self.rows.len().saturating_sub(1));
         if place != self.selected {
             self.selected = place;
@@ -101,6 +139,7 @@ impl List {
     fn show(&mut self, rows: Vec<usize>) {
         let before = self.row();
         self.rows = rows;
+        self.loose = false;
         let place = self.rows.partition_point(|row| Some(*row) < before);
         self.selected = place.min(self.rows.len().saturating_sub(1));
         if self.row() != before {
@@ -108,16 +147,21 @@ impl List {
         }
     }
 
-    /// The rows in the window. Moves it so that the selected one is there, and no
-    /// empty lines are at the end.
-    fn window(&mut self, height: usize) -> &[usize] {
+    /// Moves the window so that the selected row is there, and no empty lines are
+    /// at the end.
+    fn fit(&mut self, height: usize) {
         self.height = height;
-        self.first = self
-            .first
-            .max((self.selected + 1).saturating_sub(height))
-            .min(self.selected)
-            .min(self.rows.len().saturating_sub(height));
-        self.visible()
+        if !self.loose {
+            let first = self.first.max((self.selected + 1).saturating_sub(height));
+            self.first = first.min(self.selected);
+        }
+        self.first = self.first.min(self.rows.len().saturating_sub(height));
+    }
+
+    /// Moves the window, and leaves the selected row where it is.
+    fn scroll(&mut self, first: usize) {
+        self.first = first.min(self.rows.len().saturating_sub(self.height));
+        self.loose = true;
     }
 
     fn visible(&self) -> &[usize] {
@@ -135,21 +179,36 @@ enum Run<'e> {
 
 struct Question {
     answer: Answer,
-    word: &'static str,
+    /// Only to discard.
     typed: String,
     /// Whether the last answer was something else.
     wrong: bool,
+    /// Whether Enter presses the button that goes back.
+    back: bool,
+    /// Since when it can be seen.
+    since: Option<Instant>,
+}
+
+impl Question {
+    /// Whether the button that decides can be pressed.
+    fn is_ready(&self) -> bool {
+        self.answer == Answer::Keep || self.typed == WORD
+    }
+
+    fn is_calm(&self) -> bool {
+        self.since.is_some_and(|since| since.elapsed() >= CALM)
+    }
 }
 
 impl<'a> View<'a> {
-    pub fn new(subject: &'a Subject<'a>, colours: bool) -> Self {
+    pub fn new(subject: &'a Subject<'a>, theme: Theme) -> Self {
         let commands = match &subject.commands {
             Ok(list) => [list.summary(), list.total()],
             Err(reason) => [(*reason).to_owned(), (*reason).to_owned()],
         };
         let mut view = Self {
             subject,
-            colours,
+            theme,
             commands,
             tab: Tab::Files,
             files: List::default(),
@@ -157,12 +216,16 @@ impl<'a> View<'a> {
             unfolded: false,
             filtering: false,
             question: None,
+            helping: false,
+            pressed: None,
             detail: None,
             command: None,
             counts: HashMap::new(),
             detail_height: 0,
+            targets: Vec::new(),
             more_right: false,
             too_small: false,
+            side_by_side: false,
         };
         view.files.show(view.matching_files());
         view.runs.show(view.matching_runs());
@@ -190,6 +253,7 @@ impl<'a> View<'a> {
         };
         Wanted {
             detail: self.files.row().filter(|_| self.is_opening()),
+            colours: self.files.row().filter(|_| self.is_painting()),
             visible,
         }
     }
@@ -204,10 +268,29 @@ impl<'a> View<'a> {
         self.is_opening() || (self.tab == Tab::Files && self.files.visible().iter().any(uncounted))
     }
 
-    pub fn receive(&mut self, Done { row, detail }: Done) {
-        self.counts.insert(row, detail.counts);
-        if Some(row) == self.files.row() {
-            self.detail = Some((row, detail));
+    /// Whether some colours of the detail of the selected file are not there yet.
+    pub fn is_painting(&self) -> bool {
+        self.tab == Tab::Files
+            && self.theme.has_tokens()
+            && self.shown_detail().is_some_and(|detail| detail.unpainted)
+    }
+
+    pub fn receive(&mut self, done: Done) {
+        match done {
+            Done::Detail(row, detail) => {
+                self.counts.insert(row, detail.counts);
+                if Some(row) == self.files.row() {
+                    self.detail = Some((row, detail));
+                }
+            }
+            Done::Colours(row, lines, last) => {
+                if let Some((shown, detail)) = &mut self.detail
+                    && *shown == row
+                {
+                    detail.paint(lines);
+                    detail.unpainted = !last;
+                }
+            }
         }
     }
 
@@ -314,6 +397,11 @@ impl<'a> View<'a> {
         if self.question.is_some() {
             return self.key_in_question(key.code);
         }
+        if self.helping {
+            // Any key closes it, and does nothing else.
+            self.helping = false;
+            return None;
+        }
         if self.filtering {
             self.key_in_filter(key.code);
             return None;
@@ -326,14 +414,17 @@ impl<'a> View<'a> {
         let (selected, top) = (list.selected, list.top);
         match (key.code, list.opened) {
             (KeyCode::Char('q'), _) => return Some(Answer::Later),
-            (KeyCode::Char('k'), _) => self.ask(Answer::Keep, "keep"),
-            (KeyCode::Char('d'), _) => self.ask(Answer::Discard, "discard"),
+            (KeyCode::Char('k'), _) => self.ask(Answer::Keep),
+            (KeyCode::Char('d'), _) => self.ask(Answer::Discard),
+            (KeyCode::Char('?'), _) => self.helping = true,
             (KeyCode::Tab | KeyCode::BackTab, _) => {
                 self.tab = match self.tab {
                     Tab::Files => Tab::Commands,
                     Tab::Commands => Tab::Files,
                 };
             }
+            (KeyCode::Char('n'), true) => self.open_neighbour(true),
+            (KeyCode::Char('p'), true) => self.open_neighbour(false),
             (KeyCode::Char('/'), false) => self.filtering = true,
             (KeyCode::Enter, false) => self.open(),
             (KeyCode::Esc, true) => list.opened = false,
@@ -374,6 +465,144 @@ impl<'a> View<'a> {
         }
     }
 
+    /// Goes to the next or previous row that can be opened, and opens it.
+    fn open_neighbour(&mut self, next: bool) {
+        let start = self.list().selected;
+        let mut place = start;
+        loop {
+            place = match place.checked_add_signed(if next { 1 } else { -1 }) {
+                Some(place) if place < self.list().rows.len() => place,
+                _ => return,
+            };
+            let row = self.list().rows[place];
+            if self.tab == Tab::Files || matches!(self.run(row), Some(Run::Command(_))) {
+                self.list_mut().select(place);
+                return;
+            }
+        }
+    }
+
+    /// The same for the mouse. A button acts when it is released, so that the user
+    /// can still move away from it.
+    pub fn mouse(&mut self, event: MouseEvent) -> Option<Answer> {
+        if self.too_small {
+            return None;
+        }
+        let place = Position::new(event.column, event.row);
+        let targets = self.targets.iter().rev();
+        let hit = targets.copied().find(|(area, _)| area.contains(place));
+        match event.kind {
+            MouseEventKind::Down(MouseButton::Left) => {
+                self.pressed = hit;
+                let (area, target) = hit?;
+                match target {
+                    Target::Row(place) => self.click_row(place),
+                    Target::List => self.list_mut().opened = false,
+                    Target::Detail => {
+                        self.filtering = false;
+                        self.list_mut().opened = true;
+                    }
+                    Target::ListBar | Target::DetailBar => self.drag(area, target, event.row),
+                    _ => {}
+                }
+                None
+            }
+            MouseEventKind::Drag(MouseButton::Left) => {
+                let (area, target) = self.pressed?;
+                self.drag(area, target, event.row);
+                None
+            }
+            MouseEventKind::Up(MouseButton::Left) => {
+                let pressed = self.pressed.take();
+                let (_, target) = hit.filter(|_| hit == pressed)?;
+                self.push(target)
+            }
+            MouseEventKind::ScrollUp => self.wheel(hit?.1, false),
+            MouseEventKind::ScrollDown => self.wheel(hit?.1, true),
+            _ => None,
+        }
+    }
+
+    fn click_row(&mut self, place: usize) {
+        self.filtering = false;
+        // What is under the mouse may be something else now.
+        self.targets.clear();
+        let list = self.list_mut();
+        list.select(place);
+        list.opened = false;
+        // Next to the list, the detail is open anyway.
+        if !self.side_by_side {
+            self.open();
+        }
+    }
+
+    fn push(&mut self, target: Target) -> Option<Answer> {
+        let answer = match target {
+            Target::Tab(tab) => {
+                self.filtering = false;
+                self.tab = tab;
+                None
+            }
+            Target::Key(key) => {
+                if self.filtering && key != KeyCode::Esc && key != KeyCode::Enter {
+                    self.filtering = false;
+                }
+                self.key(key.into())
+            }
+            Target::No => {
+                self.question = None;
+                None
+            }
+            Target::Yes => self.question.as_ref().and_then(|question| {
+                // The typed word is enough to discard.
+                let calm = question.answer != Answer::Keep || question.is_calm();
+                let decided = question.is_ready() && calm;
+                decided.then_some(question.answer)
+            }),
+            _ => return None,
+        };
+        // The same button may be somewhere else now.
+        self.targets.clear();
+        answer
+    }
+
+    /// Moves to where the mouse is on a scroll bar.
+    fn drag(&mut self, area: Rect, target: Target, row: u16) {
+        let place = usize::from(row.clamp(area.y, area.bottom() - 1) - area.y);
+        let steps = usize::from(area.height).saturating_sub(1).max(1);
+        let along = |all: usize, height: usize| all.saturating_sub(height) * place / steps;
+        match target {
+            Target::ListBar => {
+                let list = self.list_mut();
+                list.scroll(along(list.rows.len(), list.height));
+            }
+            Target::DetailBar => {
+                let lines = self.shown_detail().map_or(0, |detail| detail.lines.len());
+                self.scroll(along(lines, self.detail_height));
+            }
+            _ => {}
+        }
+    }
+
+    fn wheel(&mut self, target: Target, down: bool) -> Option<Answer> {
+        let moved = |from: usize| {
+            if down {
+                from + WHEEL
+            } else {
+                from.saturating_sub(WHEEL)
+            }
+        };
+        match target {
+            Target::Row(_) | Target::List | Target::ListBar => {
+                let list = self.list_mut();
+                list.scroll(moved(list.first));
+            }
+            Target::Detail | Target::DetailBar => self.scroll(moved(self.list().top)),
+            _ => {}
+        }
+        None
+    }
+
     fn key_in_filter(&mut self, key: KeyCode) {
         let filter = &mut self.list_mut().filter;
         match key {
@@ -397,17 +626,27 @@ impl<'a> View<'a> {
 
     fn key_in_question(&mut self, key: KeyCode) -> Option<Answer> {
         let question = self.question.as_mut()?;
-        match key {
-            KeyCode::Esc => self.question = None,
-            KeyCode::Enter if question.typed == question.word => return Some(question.answer),
-            KeyCode::Enter => {
+        match (question.answer, key) {
+            (_, KeyCode::Esc) => self.question = None,
+
+            (Answer::Keep, KeyCode::Enter) if question.back => self.question = None,
+            (Answer::Keep, KeyCode::Enter) if question.is_calm() => return Some(Answer::Keep),
+            (Answer::Keep, KeyCode::Left | KeyCode::Right | KeyCode::Tab | KeyCode::BackTab) => {
+                question.back = !question.back;
+            }
+            // Whoever types letters here does not mean this question.
+            (Answer::Keep, KeyCode::Char(_)) => question.back = true,
+            (Answer::Keep, _) => {}
+
+            (_, KeyCode::Enter) if question.is_ready() => return Some(question.answer),
+            (_, KeyCode::Enter) => {
                 question.wrong = !question.typed.is_empty();
                 question.typed.clear();
             }
-            KeyCode::Backspace => {
+            (_, KeyCode::Backspace) => {
                 question.typed.pop();
             }
-            KeyCode::Char(c) if question.typed.len() < TYPED_MAX && c.is_ascii_graphic() => {
+            (_, KeyCode::Char(c)) if question.typed.len() < TYPED_MAX && c.is_ascii_graphic() => {
                 question.typed.push(c);
             }
             _ => {}
@@ -415,461 +654,19 @@ impl<'a> View<'a> {
         None
     }
 
-    fn ask(&mut self, answer: Answer, word: &'static str) {
+    fn ask(&mut self, answer: Answer) {
         self.question = Some(Question {
             answer,
-            word,
             typed: String::new(),
             wrong: false,
+            back: false,
+            since: None,
         });
     }
 
     fn scroll(&mut self, top: usize) {
         let lines = self.shown_detail().map_or(0, |detail| detail.lines.len());
         self.list_mut().top = top.min(lines.saturating_sub(self.detail_height));
-    }
-
-    pub fn draw(&mut self, frame: &mut Frame) {
-        let area = frame.area();
-        self.too_small = area.width < WIDTH_MIN || area.height < HEIGHT_MIN;
-        if self.too_small {
-            let lines = wrap(
-                "Make the window larger, or press q to decide later.",
-                area.width.into(),
-            );
-            frame.render_widget(plain(lines), area);
-            return;
-        }
-        let width = usize::from(area.width) - 2;
-        let mut notices: Vec<String> = Vec::new();
-        for notice in &self.subject.notices {
-            notices.extend(wrap(notice, width));
-        }
-        let most = usize::from(area.height / 4);
-        if notices.len() > most {
-            notices.truncate(most);
-            if let Some(last) = notices.last_mut() {
-                *last = keep_start(&format!("{last} …"), width);
-            }
-        }
-        let height = u16::try_from(notices.len()).unwrap_or(0);
-        let [title, notes, main, keys] = area.layout(&Layout::vertical([
-            Constraint::Length(2),
-            Constraint::Length(height),
-            Constraint::Min(0),
-            Constraint::Length(1),
-        ]));
-        let inside = |area: Rect| Rect {
-            x: area.x + 1,
-            width: area.width - 2,
-            ..area
-        };
-        frame.render_widget(plain(self.title(width)), inside(title));
-        let bold = Style::new().add_modifier(Modifier::BOLD);
-        frame.render_widget(plain(notices).style(bold), inside(notes));
-        match self.tab {
-            Tab::Files if area.width >= WIDTH_BOTH => {
-                let [list, detail] = main.layout(&Layout::horizontal([
-                    Constraint::Percentage(40),
-                    Constraint::Min(0),
-                ]));
-                self.draw_files(frame, list);
-                self.draw_detail(frame, detail);
-            }
-            Tab::Files if self.files.opened => self.draw_detail(frame, main),
-            Tab::Files => self.draw_files(frame, main),
-            Tab::Commands if self.runs.opened => {
-                self.prepare_command(main);
-                self.draw_detail(frame, main);
-            }
-            Tab::Commands => self.draw_runs(frame, main),
-        }
-        let keys = inside(keys);
-        if self.filtering {
-            let end = "   Enter done   Esc clear";
-            let filter = display::escape(self.list().filter.as_ref());
-            let filter = format!("Filter: {}", keep_end(&filter, width - 9 - end.len()));
-            let after = u16::try_from(self::width(&filter)).unwrap_or(0);
-            frame.render_widget(plain(vec![format!("{filter} {end}")]), keys);
-            frame.set_cursor_position((keys.x + after, keys.y));
-        } else {
-            frame.render_widget(plain(vec![self.hint(width)]), keys);
-        }
-        self.draw_question(frame, area);
-    }
-
-    /// The keys, without the less important ones if there is not enough room.
-    fn hint(&self, room: usize) -> String {
-        let list = self.list();
-        let other = match self.tab {
-            Tab::Files => "Tab commands",
-            Tab::Commands => "Tab files",
-        };
-        let more: &[&str] = match (list.opened, list.filter.is_empty()) {
-            (true, _) => &["Esc back", "Arrows scroll"],
-            (false, true) => &["Enter open", "/ filter"],
-            (false, false) => &["Esc clear filter", "Enter open"],
-        };
-        let last = ["k keep all", "d discard all", "q decide later"];
-        for left in (0..=more.len()).rev() {
-            let hints = [&[other], &more[..left], &last].concat();
-            for space in ["   ", "  "] {
-                let hint = hints.join(space);
-                if width(&hint) <= room {
-                    return hint;
-                }
-            }
-        }
-        keep_start(&last.join("  "), room)
-    }
-
-    /// The command gives way first, because the rest identifies the session.
-    fn title(&self, width: usize) -> Vec<String> {
-        let subject = self.subject;
-        let start = format!("Session {} · ", subject.id);
-        let nanoseconds = |lasted: std::time::Duration| lasted.as_nanos().try_into();
-        let mut end = format!(" · {}", subject.project);
-        if let Some(Ok(lasted)) = subject.lasted.map(nanoseconds) {
-            end.push_str(&format!(" · {}", duration(lasted)));
-        }
-        let room = width.saturating_sub(self::width(&start) + self::width(&end));
-        let command = keep_start(&subject.command, room.max(10));
-        let [long, short] = &self.commands;
-        let mut second = format!("{} · {long}", subject.files);
-        if self::width(&second) > width {
-            second = keep_start(&format!("{} · {short}", subject.files), width);
-        }
-        vec![keep_start(&format!("{start}{command}{end}"), width), second]
-    }
-
-    fn colour(&self, colour: Color) -> Style {
-        if self.colours {
-            Style::new().fg(colour)
-        } else {
-            Style::new()
-        }
-    }
-
-    fn block<'t>(title: &str, active: bool, place: Option<String>) -> Block<'t> {
-        let style = if active {
-            Style::new().add_modifier(Modifier::BOLD)
-        } else {
-            Style::new()
-        };
-        let block = Block::bordered()
-            .border_style(style)
-            .title(Span::styled(format!(" {title} "), style));
-        match place {
-            Some(place) => block.title_bottom(Line::from(format!(" {place} ")).right_aligned()),
-            None => block,
-        }
-    }
-
-    /// The box around a list with `all` rows, of which `matches` fit the filter.
-    fn list_block<'t>(list: &List, title: &str, matches: usize, all: usize) -> Block<'t> {
-        if list.filter.is_empty() {
-            let place = place(list.first, list.height, list.rows.len());
-            return Self::block(title, !list.opened, place);
-        }
-        let filter = keep_start(&display::escape(list.filter.as_ref()), 20);
-        let place = format!("{} of {} match", number(matches as u64), number(all as u64));
-        Self::block(
-            &format!("{title} with \"{filter}\""),
-            !list.opened,
-            Some(place),
-        )
-    }
-
-    fn draw_files(&mut self, frame: &mut Frame, area: Rect) {
-        let all = self.subject.rows.len();
-        self.files
-            .window(usize::from(area.height).saturating_sub(2));
-        let list = &self.files;
-        let block = Self::list_block(list, "Files", list.rows.len(), all);
-        let inner = block.inner(area);
-        frame.render_widget(block, area);
-        for (row, line) in list.visible().iter().zip(inner.rows()) {
-            self.draw_file(frame, line, *row, Some(*row) == list.row());
-        }
-        if list.rows.is_empty() {
-            let text = if all == 0 {
-                "Nothing could be read."
-            } else {
-                "No file fits the filter."
-            };
-            frame.render_widget(plain(vec![text.into()]), inner);
-        }
-    }
-
-    fn draw_runs(&mut self, frame: &mut Frame, area: Rect) {
-        // Without the borders and the heading.
-        self.runs.window(usize::from(area.height).saturating_sub(3));
-        let list = &self.runs;
-        let (mut matches, mut all) = (list.rows.len(), 0);
-        if let Ok(commands) = &self.subject.commands {
-            let start = commands.shown.len();
-            all = start + commands.other.as_ref().map_or(0, Vec::len);
-            matches -= usize::from(list.rows.binary_search(&start).is_ok());
-        }
-        let block = Self::list_block(list, "Commands", matches, all);
-        let inner = block.inner(area);
-        frame.render_widget(block, area);
-        if list.rows.is_empty() {
-            let text = match &self.subject.commands {
-                Err("commands not recorded") => "The commands of this session were not recorded.",
-                Err(_) => "The commands could not be read.",
-                Ok(_) if all == 0 => "The log has no commands.",
-                Ok(_) => "No command fits the filter.",
-            };
-            frame.render_widget(plain(vec![text.into()]), inner);
-            return;
-        }
-        let mut lines = inner.rows();
-        if let Some(line) = lines.next() {
-            frame.render_widget(Span::raw(HEADING), line);
-        }
-        for (row, line) in list.visible().iter().zip(lines) {
-            self.draw_run(frame, line, *row);
-            if Some(*row) == list.row() {
-                let style = Style::new().add_modifier(Modifier::REVERSED);
-                frame.buffer_mut().set_style(line, style);
-            }
-        }
-    }
-
-    fn draw_run(&self, frame: &mut Frame, area: Rect, row: usize) {
-        let Ok(list) = &self.subject.commands else {
-            return;
-        };
-        let width = usize::from(area.width);
-        let line = match self.run(row) {
-            Some(Run::Command(entry)) => {
-                let columns = columns(entry);
-                let room = width.saturating_sub(self::width(&columns) + 2);
-                // Leaves most of the room to the command, however deep it is.
-                let indent = (2 * entry.depth.min(DEPTH_MAX)).min(room / 3);
-                let text = keep_start(&list.describe(entry), room - indent);
-                let style = if entry.result.is_failure() {
-                    self.colour(Color::Red)
-                } else {
-                    Style::new()
-                };
-                let text = format!("  {}{text}", " ".repeat(indent));
-                Line::from(vec![Span::styled(columns, style), Span::raw(text)])
-            }
-            Some(Run::Others) => {
-                let sign = if self.unfolded || !self.runs.filter.is_empty() {
-                    '-'
-                } else {
-                    '+'
-                };
-                let summary = list.summary_of_other("command").unwrap_or_default();
-                let text = format!("  {sign} Claude Code itself: {summary}");
-                Line::from(keep_start(&text, width))
-            }
-            None => return,
-        };
-        frame.render_widget(line, area);
-    }
-
-    /// Prepares the detail of the selected command for this area.
-    fn prepare_command(&mut self, area: Rect) {
-        // Room for the borders, the number of an argument and the mark of long
-        // lines.
-        let room = usize::from(area.width).saturating_sub(12);
-        let (Some(row), Ok(list)) = (self.runs.row(), &self.subject.commands) else {
-            return;
-        };
-        if self
-            .command
-            .as_ref()
-            .is_some_and(|(place, _)| *place == (row, room))
-        {
-            return;
-        }
-        if let Some(Run::Command(entry)) = self.run(row) {
-            self.command = Some(((row, room), detail::command(list, entry, room)));
-        }
-    }
-
-    fn draw_file(&self, frame: &mut Frame, area: Rect, row: usize, selected: bool) {
-        let Label { kind, name, notes } = report::label(&self.subject.rows[row]);
-        let colour = match kind {
-            Kind::Added => Color::Green,
-            Kind::Modified => Color::Yellow,
-            Kind::Deleted => Color::Red,
-        };
-        let mut counts = Vec::new();
-        if let Some(Some((added, removed))) = self.counts.get(&row) {
-            for (sign, count, colour) in [('+', *added, Color::Green), ('-', *removed, Color::Red)]
-            {
-                if count > 0 {
-                    let text = format!(" {sign}{}", number(count as u64));
-                    counts.push(Span::styled(text, self.colour(colour)));
-                }
-            }
-        }
-        let counts = Line::from(counts).right_aligned();
-        let room = usize::from(area.width).saturating_sub(counts.width() + 2);
-        // The end of a path says more than its beginning.
-        let mut text = keep_end(&name, room);
-        let left = room - width(&text);
-        if left > 3 {
-            text.push_str(&keep_start(&notes, left));
-        }
-        let line = Line::from(vec![
-            Span::styled(format!("{} ", letter(kind)), self.colour(colour)),
-            Span::raw(text),
-        ]);
-        frame.render_widget(line, area);
-        frame.render_widget(counts, area);
-        if selected {
-            let style = Style::new().add_modifier(Modifier::REVERSED);
-            frame.buffer_mut().set_style(area, style);
-        }
-    }
-
-    fn draw_detail(&mut self, frame: &mut Frame, area: Rect) {
-        let height = usize::from(area.height).saturating_sub(2);
-        self.detail_height = height;
-        self.scroll(self.list().top);
-        let list = self.list();
-        let all = self.shown_detail().map_or(0, |detail| detail.lines.len());
-        let room = usize::from(area.width).saturating_sub(4);
-        let title = match (list.row(), &self.subject.commands) {
-            (None, _) => String::new(),
-            (Some(row), _) if self.tab == Tab::Files => {
-                keep_end(&report::label(&self.subject.rows[row]).name, room)
-            }
-            (Some(row), Ok(commands)) => match self.run(row) {
-                Some(Run::Command(entry)) => keep_start(&commands.describe(entry), room),
-                _ => String::new(),
-            },
-            (Some(_), Err(_)) => String::new(),
-        };
-        let mut block = Self::block(&title, list.opened, place(list.top, height, all));
-        if list.left > 0 {
-            let place = format!(" from column {} ", list.left + 1);
-            block = block.title_bottom(Line::from(place));
-        }
-        let inner = block.inner(area);
-        frame.render_widget(block, area);
-        let Some(detail) = self.shown_detail() else {
-            if list.row().is_some() {
-                frame.render_widget(plain(vec!["Reading...".into()]), inner);
-            }
-            return;
-        };
-        self.more_right = self.draw_lines(frame, inner, detail);
-    }
-
-    /// Returns whether some line goes on to the right.
-    fn draw_lines(&self, frame: &mut Frame, area: Rect, detail: &Detail) -> bool {
-        // Of all lines, so that the text does not jump while scrolling.
-        let numbers = detail.lines.iter().filter_map(|line| match line {
-            detail::Line::Code(line) => Some(line.number),
-            detail::Line::Argument(number, _) => *number,
-            _ => None,
-        });
-        let (top, left) = (self.list().top, self.list().left);
-        let digits = numbers.max().map(|number| number.to_string().len());
-        let [margin, text, mark] = area.layout(&Layout::horizontal([
-            Constraint::Length(digits.map_or(0, |digits| digits as u16 + 3)),
-            Constraint::Min(0),
-            // Says that a line goes on.
-            Constraint::Length(1),
-        ]));
-        let mut margins = Vec::new();
-        let mut texts = Vec::new();
-        let mut more = false;
-        let window = detail.lines.iter().skip(top);
-        for (line, mark) in window.zip(mark.rows()) {
-            let (before, content, style) = match line {
-                detail::Line::Note(note) => (String::new(), note.as_str(), Style::new()),
-                detail::Line::Argument(number, text) => {
-                    let digits = digits.unwrap_or(0);
-                    let number = number.map_or(String::new(), |number| number.to_string());
-                    (format!("{number:>digits$}"), text.as_str(), Style::new())
-                }
-                detail::Line::Gap => ("···".into(), "", Style::new()),
-                detail::Line::Code(line) => {
-                    let (sign, style) = match line.kind {
-                        LineKind::Same => (' ', Style::new()),
-                        LineKind::Added => ('+', self.colour(Color::Green)),
-                        LineKind::Removed => ('-', self.colour(Color::Red)),
-                    };
-                    let digits = digits.unwrap_or(0);
-                    let before = format!("{:>digits$} {sign} ", line.number);
-                    (before, line.text.as_str(), style)
-                }
-            };
-            margins.push(Line::styled(before, style));
-            texts.push(Line::styled(content, style));
-            if width(content) > left + usize::from(text.width) {
-                more = true;
-                frame.render_widget(Span::raw("›"), mark);
-            }
-        }
-        let left = u16::try_from(left).unwrap_or(u16::MAX);
-        frame.render_widget(Paragraph::new(margins), margin);
-        frame.render_widget(Paragraph::new(texts).scroll((0, left)), text);
-        more
-    }
-
-    fn draw_question(&self, frame: &mut Frame, area: Rect) {
-        let Some(question) = &self.question else {
-            return;
-        };
-        let subject = self.subject;
-        let area = area.centered(
-            Constraint::Length(70.min(area.width)),
-            Constraint::Length(9),
-        );
-        let word = question.word;
-        let (title, what, project) = if question.answer == Answer::Keep {
-            let what = "This writes all changes of the session to";
-            ("Keep", what.to_owned(), subject.project.to_owned())
-        } else {
-            let what = format!(
-                "This deletes all changes of session {} for good.",
-                subject.id
-            );
-            (
-                "Discard",
-                what,
-                format!("Nothing changes in {}", subject.project),
-            )
-        };
-        let block = Self::block(title, true, None);
-        let inner = block.inner(area);
-        let room = usize::from(inner.width) - 2;
-        let help = if question.wrong {
-            format!("That was not \"{word}\". Type it again, or press Esc to go back.")
-        } else {
-            format!("Type \"{word}\" and press Enter, or press Esc to go back.")
-        };
-        let lines = vec![
-            what,
-            keep_end(&project, room),
-            format!("{}.", subject.files),
-            String::new(),
-            help,
-            String::new(),
-            format!("> {}", question.typed),
-        ];
-        let text = Rect {
-            x: inner.x + 1,
-            width: inner.width - 2,
-            ..inner
-        };
-        frame.render_widget(Clear, area);
-        frame.render_widget(block, area);
-        let last = Position {
-            x: text.x + 2 + question.typed.len() as u16,
-            y: text.y + 6,
-        };
-        frame.render_widget(plain(lines), text);
-        frame.set_cursor_position(last);
     }
 }
 
@@ -888,87 +685,4 @@ impl Filter {
     fn fits(&self, text: &str) -> bool {
         text.to_lowercase().contains(&self.0)
     }
-}
-
-/// Says how far the user has scrolled, if not everything fits.
-fn place(first: usize, height: usize, all: usize) -> Option<String> {
-    let last = all.min(first + height);
-    let [first, last, count] = [first + 1, last, all].map(|value| number(value as u64));
-    (all > height).then(|| format!("{first}-{last} of {count}"))
-}
-
-fn plain<'t>(lines: Vec<String>) -> Paragraph<'t> {
-    Paragraph::new(lines.into_iter().map(Line::from).collect::<Vec<_>>())
-}
-
-fn width(text: &str) -> usize {
-    Span::raw(text).width()
-}
-
-/// The parts of a text that may be separated, with their widths.
-fn parts(span: &Span) -> Vec<(String, usize)> {
-    let parts = span.styled_graphemes(Style::new());
-    parts
-        .map(|part| (part.symbol.to_owned(), width(part.symbol)))
-        .collect()
-}
-
-/// Cuts the end of a text that is too wide.
-fn keep_start(text: &str, room: usize) -> String {
-    if width(text) <= room {
-        return text.to_owned();
-    }
-    let mut left = room.saturating_sub(1);
-    let parts = parts(&Span::raw(text)).into_iter();
-    let kept = parts.map_while(|(part, width)| {
-        left = left.checked_sub(width)?;
-        Some(part)
-    });
-    kept.chain(["…".to_owned()]).collect()
-}
-
-/// Cuts the beginning of a text that is too wide.
-fn keep_end(text: &str, room: usize) -> String {
-    if width(text) <= room {
-        return text.to_owned();
-    }
-    let mut left = room.saturating_sub(1);
-    let parts = parts(&Span::raw(text)).into_iter().rev();
-    let kept = parts.map_while(|(part, width)| {
-        left = left.checked_sub(width)?;
-        Some(part)
-    });
-    let mut kept: Vec<String> = kept.chain(["…".to_owned()]).collect();
-    kept.reverse();
-    kept.concat()
-}
-
-/// Breaks a text into lines at its spaces, and within words that are too long.
-fn wrap(text: &str, room: usize) -> Vec<String> {
-    let mut lines = vec![String::new()];
-    let mut used = 0;
-    for word in text.split(' ') {
-        let mut wide = width(word);
-        if used > 0 && used + 1 + wide > room {
-            lines.push(String::new());
-            used = 0;
-        }
-        let mut parts = parts(&Span::raw(word));
-        if used > 0 {
-            parts.insert(0, (" ".into(), 1));
-            wide += 1;
-        }
-        let breaks = wide > room;
-        for (part, width) in parts {
-            if breaks && used + width > room {
-                lines.push(String::new());
-                used = 0;
-            }
-            if let Some(line) = lines.last_mut() {
-                line.push_str(&part);
-            }
-            used += width;
-        }
-    }
-    lines
 }

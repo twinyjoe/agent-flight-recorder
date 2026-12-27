@@ -30,6 +30,8 @@ struct Window {
     normal: Page,
     screen: Page,
     on_screen: bool,
+    /// Whether the program wants to know about the mouse.
+    mouse: bool,
 }
 
 #[derive(Default)]
@@ -112,6 +114,7 @@ impl Window {
             normal: Page::default(),
             screen: Page::default(),
             on_screen: false,
+            mouse: false,
         }
     }
 
@@ -192,6 +195,8 @@ impl Window {
                 page.row = row.parse::<usize>().unwrap() - 1;
                 page.column = column.parse::<usize>().unwrap() - 1;
             }
+            ("?1000" | "?1002" | "?1006", "h") => self.mouse = true,
+            ("?1000" | "?1002" | "?1006", "l") => self.mouse = false,
             // Colours, and whether the cursor is visible.
             (_, "m") | ("?25", "h" | "l") => {}
             other => panic!("unknown: {other:?}"),
@@ -232,6 +237,22 @@ impl Window {
         self.terminal.write_all(keys.as_bytes()).unwrap();
     }
 
+    /// Clicks on the first letter of a text, as a terminal reports it.
+    #[track_caller]
+    fn click(&mut self, text: &str) {
+        self.wait_for(text);
+        assert!(self.mouse);
+        let shown = self.shown();
+        let mut lines = shown.lines().zip(1..);
+        let place = lines.find_map(|(line, row)| {
+            let column = line[..line.find(text)?].chars().count() + 1;
+            Some(format!("{column};{row}"))
+        });
+        let place = place.unwrap();
+        self.press(&format!("\x1b[<0;{place}M"));
+        self.press(&format!("\x1b[<0;{place}m"));
+    }
+
     /// Waits for the end, after which the terminal has to be as before. Returns
     /// what is left on it.
     #[track_caller]
@@ -247,6 +268,7 @@ impl Window {
         };
         while self.read(Duration::from_millis(50)) {}
         assert!(!self.on_screen, "the screen is still there");
+        assert!(!self.mouse, "the terminal still sends clicks");
         assert_eq!(self.settings, tcgetattr(&self.terminal).unwrap());
         (status, self.normal.text())
     }
@@ -293,12 +315,13 @@ fn keep_works_from_the_screen() {
     window.wait_for("1 + new");
     assert!(window.shown().contains("commands not recorded"));
     assert_eq!(before, snapshot(&sandbox.project));
-    window.press("k");
-    window.wait_for("Type \"keep\"");
-    window.press("kee\r");
-    window.wait_for("That was not \"keep\"");
+    // This may have been meant for the agent.
+    window.press("k\r");
+    window.wait_for("Keep all ↵");
+    std::thread::sleep(Duration::from_millis(500));
+    assert!(window.on_screen);
     assert_eq!(before, snapshot(&sandbox.project));
-    window.press("keep\r");
+    window.press("\r");
     let (status, text) = window.finish();
     assert_eq!(status.code(), Some(6));
     assert!(text.contains("recorder: recording session"), "{text}");
@@ -330,6 +353,35 @@ fn discard_works_from_the_screen() {
 }
 
 #[test]
+fn the_mouse_works_in_a_terminal() {
+    let sandbox = Sandbox::new("screen-mouse");
+    let before = snapshot(&sandbox.project);
+    sandbox.run(AGENT[3]);
+    let mut window = Window::open(&sandbox, &["review"]);
+    window.wait_for_screen();
+    window.click("M old.txt");
+    window.wait_for("1 + new");
+    window.click("Commands");
+    window.wait_for("The commands of this session were not recorded.");
+    window.click("d discard all");
+    window.click("Cancel");
+    window.wait_until("closed", |window| !window.shown().contains("Cancel"));
+    window.click("q decide later");
+    assert_eq!(window.finish().0.code(), Some(0));
+    assert_eq!(state(&sandbox), State::Pending);
+    assert_eq!(before, snapshot(&sandbox.project));
+
+    let mut window = Window::open(&sandbox, &["review"]);
+    window.wait_for_screen();
+    window.click("k keep all");
+    window.wait_for("Keep all ↵");
+    std::thread::sleep(Duration::from_millis(500));
+    window.click("Keep all ↵");
+    window.finish();
+    assert_eq!(state(&sandbox), State::Kept);
+}
+
+#[test]
 fn leaving_decides_nothing() {
     let sandbox = Sandbox::new("screen-later");
     let before = snapshot(&sandbox.project);
@@ -342,7 +394,7 @@ fn leaving_decides_nothing() {
     assert_eq!(status.code(), Some(6));
     assert!(text.contains("Your files have not changed.\n"), "{text}");
     assert!(text.contains("is pending. Decide later"), "{text}");
-    for keys in ["\x03", "kkee\x03"] {
+    for keys in ["\x03", "k\x03", "ddisc\x03"] {
         let mut window = Window::open(&sandbox, &["review"]);
         window.wait_for_screen();
         window.press(keys);
@@ -529,7 +581,10 @@ fn a_conflict_is_explained_after_the_screen_has_closed() {
     let before = snapshot(&sandbox.project);
     let mut window = Window::open(&sandbox, &["review"]);
     window.wait_for_screen();
-    window.press("kkeep\r");
+    window.press("k");
+    window.wait_for("Keep all ↵");
+    std::thread::sleep(Duration::from_millis(500));
+    window.press("\r");
     let (_, text) = window.finish();
     assert!(
         text.contains("These also changed outside the session."),

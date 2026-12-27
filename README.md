@@ -15,6 +15,8 @@ The agent works as usual, but your real files stay unchanged. When it exits, you
 
 ![The review screen, with the changed files on the left and the diff of the selected file on the right](docs/files.svg)
 
+![The question before the changes are kept, with the buttons Cancel and Keep all](docs/keep.svg)
+
 ![The commands view, with the time, result and duration of each command and the programs it started](docs/commands.svg)
 
 <sub>Screens from a scripted demo session.</sub>
@@ -23,6 +25,7 @@ The agent works as usual, but your real files stay unchanged. When it exits, you
 
 - **Your project stays untouched until you decide.** Changes are captured in a separate layer, including untracked and ignored files.
 - **Every program is logged,** not only the agent's own commands: arguments, folder, time, duration and exit status. If anything could not be recorded, the log says so.
+- **Diffs read like in an editor.** Code is coloured for more than 200 languages and formats, and the changed words in a line stand out. Everything works with the keyboard and the mouse.
 - **Your own edits are safe.** If you changed the same file during the session, keep stops and names the conflict instead of overwriting your version.
 - **Crashes do not lose work.** Captured changes can still be reviewed after a crash, and an interrupted keep can be finished.
 - **The agent gets no extra rights.** Only a small separate helper has special permissions. It drops them before the agent starts, and no service runs in the background.
@@ -92,7 +95,7 @@ cd ~/code/shop
 recorder run claude
 ```
 
-When it exits, the review screen opens:
+When it exits, the review screen opens. Click files, commands, tabs and buttons, scroll with the wheel, or use the keys:
 
 | Key | Action |
 |---|---|
@@ -101,9 +104,13 @@ When it exits, the review screen opens:
 | Enter | Open a file or command |
 | `/` | Filter the list |
 | Esc | Go back, or clear the filter |
-| `k` | Keep all changes, after you type `keep` |
+| `n`, `p` | Next or previous file or command, while one is open |
+| `k` | Keep all changes, after one more Enter |
 | `d` | Discard all changes, after you type `discard` |
 | `q` | Decide later |
+| `?` | Show all keys |
+
+To select text with the mouse, hold Shift in most terminals. On a light background, set `RECORDER_THEME=light` if the text is too pale. `NO_COLOR=1` turns the colours off.
 
 The other commands work at any time:
 
@@ -161,7 +168,6 @@ recorder run claude
 
 - Block writes outside the project, with Landlock
 - Record network connections for each process
-- Improve the review screen
 - Ideas: keep single files, support other agents, undo a keep
 
 ## Contributing

@@ -99,6 +99,10 @@ A rename shows up as a delete plus a create. With `redirect_dir` off, renaming a
 - Unread keys are thrown away before it opens.
 - The terminal is restored after a decision, an error, a panic and `SIGHUP`, `SIGINT`, `SIGQUIT` or `SIGTERM`. A thread waits for these signals, restores the terminal and lets the signal end the program. The session stays pending.
 - If the screen fails or panics, the text list and question follow.
+- `syntect` 5.3.0 finds the parts of code, with the languages of `two-face` 0.5.3, which are those of the program `bat`, because `syntect` itself has no TypeScript or TOML. Both are pure Rust, and only `recorder` uses them, never the helper. They make the program about 4 MB larger. Rust and others say nothing about ordinary names, so `paint.rs` guesses: before a parenthesis a function, with a capital a type.
+- Colours only say where a part of the text ends. They cannot change the text, which is made safe before.
+- The colours come last and in steps of 30 ms, in the thread that reads the diffs, because the meaning of a line depends on the whole file above it: about 0.3 s for 1,000 lines. Nothing can stop the library within a line, and quitting waits for it. In a test with 520 odd lines, the slowest took 2.7 s with 990 characters and 0.9 s with 390, hence the limit of 400.
+- The mouse is switched on with three codes of our own. `crossterm` would also ask for every movement without a button.
 - Three problems of `crossterm` 0.29 shape `terminal.rs`. It never returns if the terminal disappears while it reads, so we look for a closed terminal first. A key that arrives together with a new window size gets stuck, so we receive that signal ourselves. Of a pasted text over 1 KB, the rest gets stuck, so we throw it away.
 
 ### Keep

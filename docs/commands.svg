@@ -1,26 +1,111 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 906 434" width="906" height="434" role="img" aria-label="The commands view: Claude&#x27;s commands with time, result and duration, and the programs they started">
-<title>The commands view: Claude&#x27;s commands with time, result and duration, and the programs they started</title><rect width="100%" height="100%" rx="9" fill="#1b1f27"/>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1040 504" width="1040" height="504" role="img" aria-label="The commands view: time, result and duration of each command, and the programs that it started">
+<title>The commands view: time, result and duration of each command, and the programs that it started</title><rect width="100%" height="100%" rx="9" fill="#1a1b26"/>
 <circle cx="18" cy="17" r="5.5" fill="#ff5f57"/>
 <circle cx="36" cy="17" r="5.5" fill="#febc2e"/>
 <circle cx="54" cy="17" r="5.5" fill="#28c840"/>
+<rect x="24.4" y="53" width="58.8" height="19" fill="#292e42"/>
+<rect x="91.6" y="53" width="84.0" height="19" fill="#7aa2f7"/>
+<rect x="24.4" y="186" width="991.2" height="19" fill="#283457"/>
+<rect x="637.6" y="471" width="100.8" height="19" fill="#7aa2f7"/>
+<rect x="746.8" y="471" width="126.0" height="19" fill="#292e42"/>
+<rect x="881.2" y="471" width="134.4" height="19" fill="#292e42"/>
 <g font-family="ui-monospace,SFMono-Regular,Menlo,Consolas,'DejaVu Sans Mono',monospace" font-size="14" xml:space="preserve">
-<text x="24.4" y="52" textLength="361.2" lengthAdjust="spacingAndGlyphs" fill="#d5dae3">Session 5a81 · claude · ~/code/shop · 4.0 s</text>
-<text x="24.4" y="71" textLength="688.8" lengthAdjust="spacingAndGlyphs" fill="#d5dae3">6 files changed · 3 commands from Claude started 5 programs, 2 ended with an error</text>
-<text x="32.8" y="90" textLength="67.2" lengthAdjust="spacingAndGlyphs" fill="#d5dae3" font-weight='bold'>Commands</text>
-<text x="58.0" y="109" textLength="277.2" lengthAdjust="spacingAndGlyphs" fill="#d5dae3">TIME  RESULT      LASTED  COMMAND</text>
-<rect x="24.4" y="114" width="235.2" height="19" fill="#f07178"/>
-<text x="58.0" y="128" textLength="201.6" lengthAdjust="spacingAndGlyphs" fill="#1b1f27">0:01  exit 1       0.1 s</text>
-<rect x="259.6" y="114" width="621.6" height="19" fill="#d5dae3"/>
-<text x="276.4" y="128" textLength="344.4" lengthAdjust="spacingAndGlyphs" fill="#1b1f27">python3 -m unittest -q tests/test_cart.py</text>
-<text x="58.0" y="147" textLength="201.6" lengthAdjust="spacingAndGlyphs" fill="#f07178">0:01  exit 1       0.1 s</text>
-<text x="293.2" y="147" textLength="344.4" lengthAdjust="spacingAndGlyphs" fill="#d5dae3">python3 -m unittest -q tests/test_cart.py</text>
-<text x="58.0" y="166" textLength="562.8" lengthAdjust="spacingAndGlyphs" fill="#d5dae3">0:02  ok           0.1 s  python3 -m unittest -q tests/test_cart.py</text>
-<text x="58.0" y="185" textLength="579.6" lengthAdjust="spacingAndGlyphs" fill="#d5dae3">0:02  ok           0.1 s    python3 -m unittest -q tests/test_cart.py</text>
-<text x="58.0" y="204" textLength="680.4" lengthAdjust="spacingAndGlyphs" fill="#d5dae3">0:02  ok           0.0 s  rm notes.txt &amp;&amp; mkdir -p build &amp;&amp; touch build/{a,b,c}.o</text>
-<text x="58.0" y="223" textLength="336.0" lengthAdjust="spacingAndGlyphs" fill="#d5dae3">0:02  ok           0.0 s    rm notes.txt</text>
-<text x="58.0" y="242" textLength="352.8" lengthAdjust="spacingAndGlyphs" fill="#d5dae3">0:02  ok           0.0 s    mkdir -p build</text>
-<text x="58.0" y="261" textLength="529.2" lengthAdjust="spacingAndGlyphs" fill="#d5dae3">0:02  ok           0.0 s    touch build/a.o build/b.o build/c.o</text>
-<text x="41.2" y="280" textLength="462.0" lengthAdjust="spacingAndGlyphs" fill="#d5dae3">+ Claude Code itself: 7 commands, 1 ended with an error</text>
-<text x="24.4" y="413" textLength="663.6" lengthAdjust="spacingAndGlyphs" fill="#d5dae3">Tab files   Enter open   / filter   k keep all   d discard all   q decide later</text>
-<path d="M24.4 85.5H20.2V95M108.4 85.5H116.8M116.8 85.5H125.2M125.2 85.5H133.6M133.6 85.5H142.0M142.0 85.5H150.4M150.4 85.5H158.8M158.8 85.5H167.2M167.2 85.5H175.6M175.6 85.5H184.0M184.0 85.5H192.4M192.4 85.5H200.8M200.8 85.5H209.2M209.2 85.5H217.6M217.6 85.5H226.0M226.0 85.5H234.4M234.4 85.5H242.8M242.8 85.5H251.2M251.2 85.5H259.6M259.6 85.5H268.0M268.0 85.5H276.4M276.4 85.5H284.8M284.8 85.5H293.2M293.2 85.5H301.6M301.6 85.5H310.0M310.0 85.5H318.4M318.4 85.5H326.8M326.8 85.5H335.2M335.2 85.5H343.6M343.6 85.5H352.0M352.0 85.5H360.4M360.4 85.5H368.8M368.8 85.5H377.2M377.2 85.5H385.6M385.6 85.5H394.0M394.0 85.5H402.4M402.4 85.5H410.8M410.8 85.5H419.2M419.2 85.5H427.6M427.6 85.5H436.0M436.0 85.5H444.4M444.4 85.5H452.8M452.8 85.5H461.2M461.2 85.5H469.6M469.6 85.5H478.0M478.0 85.5H486.4M486.4 85.5H494.8M494.8 85.5H503.2M503.2 85.5H511.6M511.6 85.5H520.0M520.0 85.5H528.4M528.4 85.5H536.8M536.8 85.5H545.2M545.2 85.5H553.6M553.6 85.5H562.0M562.0 85.5H570.4M570.4 85.5H578.8M578.8 85.5H587.2M587.2 85.5H595.6M595.6 85.5H604.0M604.0 85.5H612.4M612.4 85.5H620.8M620.8 85.5H629.2M629.2 85.5H637.6M637.6 85.5H646.0M646.0 85.5H654.4M654.4 85.5H662.8M662.8 85.5H671.2M671.2 85.5H679.6M679.6 85.5H688.0M688.0 85.5H696.4M696.4 85.5H704.8M704.8 85.5H713.2M713.2 85.5H721.6M721.6 85.5H730.0M730.0 85.5H738.4M738.4 85.5H746.8M746.8 85.5H755.2M755.2 85.5H763.6M763.6 85.5H772.0M772.0 85.5H780.4M780.4 85.5H788.8M788.8 85.5H797.2M797.2 85.5H805.6M805.6 85.5H814.0M814.0 85.5H822.4M822.4 85.5H830.8M830.8 85.5H839.2M839.2 85.5H847.6M847.6 85.5H856.0M856.0 85.5H864.4M864.4 85.5H872.8M872.8 85.5H881.2M881.2 85.5H885.4V95M20.2 95V114M885.4 95V114M20.2 114V133M885.4 114V133M20.2 133V152M885.4 133V152M20.2 152V171M885.4 152V171M20.2 171V190M885.4 171V190M20.2 190V209M885.4 190V209M20.2 209V228M885.4 209V228M20.2 228V247M885.4 228V247M20.2 247V266M885.4 247V266M20.2 266V285M885.4 266V285M20.2 285V304M885.4 285V304M20.2 304V323M885.4 304V323M20.2 323V342M885.4 323V342M20.2 342V361M885.4 342V361M20.2 361V380M885.4 361V380M24.4 389.5H20.2V380M24.4 389.5H32.8M32.8 389.5H41.2M41.2 389.5H49.6M49.6 389.5H58.0M58.0 389.5H66.4M66.4 389.5H74.8M74.8 389.5H83.2M83.2 389.5H91.6M91.6 389.5H100.0M100.0 389.5H108.4M108.4 389.5H116.8M116.8 389.5H125.2M125.2 389.5H133.6M133.6 389.5H142.0M142.0 389.5H150.4M150.4 389.5H158.8M158.8 389.5H167.2M167.2 389.5H175.6M175.6 389.5H184.0M184.0 389.5H192.4M192.4 389.5H200.8M200.8 389.5H209.2M209.2 389.5H217.6M217.6 389.5H226.0M226.0 389.5H234.4M234.4 389.5H242.8M242.8 389.5H251.2M251.2 389.5H259.6M259.6 389.5H268.0M268.0 389.5H276.4M276.4 389.5H284.8M284.8 389.5H293.2M293.2 389.5H301.6M301.6 389.5H310.0M310.0 389.5H318.4M318.4 389.5H326.8M326.8 389.5H335.2M335.2 389.5H343.6M343.6 389.5H352.0M352.0 389.5H360.4M360.4 389.5H368.8M368.8 389.5H377.2M377.2 389.5H385.6M385.6 389.5H394.0M394.0 389.5H402.4M402.4 389.5H410.8M410.8 389.5H419.2M419.2 389.5H427.6M427.6 389.5H436.0M436.0 389.5H444.4M444.4 389.5H452.8M452.8 389.5H461.2M461.2 389.5H469.6M469.6 389.5H478.0M478.0 389.5H486.4M486.4 389.5H494.8M494.8 389.5H503.2M503.2 389.5H511.6M511.6 389.5H520.0M520.0 389.5H528.4M528.4 389.5H536.8M536.8 389.5H545.2M545.2 389.5H553.6M553.6 389.5H562.0M562.0 389.5H570.4M570.4 389.5H578.8M578.8 389.5H587.2M587.2 389.5H595.6M595.6 389.5H604.0M604.0 389.5H612.4M612.4 389.5H620.8M620.8 389.5H629.2M629.2 389.5H637.6M637.6 389.5H646.0M646.0 389.5H654.4M654.4 389.5H662.8M662.8 389.5H671.2M671.2 389.5H679.6M679.6 389.5H688.0M688.0 389.5H696.4M696.4 389.5H704.8M704.8 389.5H713.2M713.2 389.5H721.6M721.6 389.5H730.0M730.0 389.5H738.4M738.4 389.5H746.8M746.8 389.5H755.2M755.2 389.5H763.6M763.6 389.5H772.0M772.0 389.5H780.4M780.4 389.5H788.8M788.8 389.5H797.2M797.2 389.5H805.6M805.6 389.5H814.0M814.0 389.5H822.4M822.4 389.5H830.8M830.8 389.5H839.2M839.2 389.5H847.6M847.6 389.5H856.0M856.0 389.5H864.4M864.4 389.5H872.8M872.8 389.5H881.2M881.2 389.5H885.4V380" stroke="#8b95a7" stroke-width="1.4" fill="none"/>
-</g></svg>
+<text x="24.4" y="48" textLength="100.8" lengthAdjust="spacingAndGlyphs" fill="#7aa2f7" font-weight="bold">Session 2072</text>
+<text x="133.6" y="48" textLength="252.0" lengthAdjust="spacingAndGlyphs" fill="#848cb5">· claude · ~/code/shop · 1.3 s</text>
+<text x="32.8" y="67" textLength="42.0" lengthAdjust="spacingAndGlyphs" fill="#7aa2f7" font-weight="bold">Files</text>
+<text x="100.0" y="67" textLength="67.2" lengthAdjust="spacingAndGlyphs" fill="#11131c" font-weight="bold">Commands</text>
+<text x="192.4" y="67" textLength="697.2" lengthAdjust="spacingAndGlyphs" fill="#848cb5">46 files changed · 4 commands from Claude started 8 programs, 3 ended with an error</text>
+<path d="M 24.4 81.5 Q 20.2 81.5 20.2 91.0" fill="none" stroke="#7aa2f7" stroke-width="1.4"/>
+<text x="32.8" y="86" textLength="67.2" lengthAdjust="spacingAndGlyphs" fill="#7aa2f7" font-weight="bold">Commands</text>
+<path d="M108.4 81.5h907.2M 1015.6 81.5 Q 1019.8 81.5 1019.8 91.0" fill="none" stroke="#7aa2f7" stroke-width="1.4"/>
+<path d="M 20.2 91.0 V 110.0" fill="none" stroke="#7aa2f7" stroke-width="1.4"/>
+<text x="58.0" y="105" textLength="277.2" lengthAdjust="spacingAndGlyphs" fill="#848cb5" font-weight="bold">TIME  RESULT      LASTED  COMMAND</text>
+<path d="M 1019.8 91.0 V 110.0" fill="none" stroke="#7aa2f7" stroke-width="1.4"/>
+<path d="M 20.2 110.0 V 129.0" fill="none" stroke="#7aa2f7" stroke-width="1.4"/>
+<text x="58.0" y="124" textLength="201.6" lengthAdjust="spacingAndGlyphs" fill="#848cb5">0:42  ok           0.2 s</text>
+<text x="276.4" y="124" textLength="33.6" lengthAdjust="spacingAndGlyphs" fill="#7aa2f7" font-weight="bold">grep</text>
+<text x="318.4" y="124" textLength="235.2" lengthAdjust="spacingAndGlyphs" fill="#c0caf5">-rn &#x27;fn total&#x27; src | head -5</text>
+<path d="M 1019.8 110.0 V 129.0" fill="none" stroke="#7aa2f7" stroke-width="1.4"/>
+<path d="M 20.2 129.0 V 148.0" fill="none" stroke="#7aa2f7" stroke-width="1.4"/>
+<text x="58.0" y="143" textLength="201.6" lengthAdjust="spacingAndGlyphs" fill="#848cb5">0:42  ok           0.1 s</text>
+<text x="293.2" y="143" textLength="33.6" lengthAdjust="spacingAndGlyphs" fill="#7aa2f7">grep</text>
+<text x="335.2" y="143" textLength="151.2" lengthAdjust="spacingAndGlyphs" fill="#c0caf5">-rn &#x27;fn total&#x27; src</text>
+<path d="M 1019.8 129.0 V 148.0" fill="none" stroke="#7aa2f7" stroke-width="1.4"/>
+<path d="M 20.2 148.0 V 167.0" fill="none" stroke="#7aa2f7" stroke-width="1.4"/>
+<text x="58.0" y="162" textLength="201.6" lengthAdjust="spacingAndGlyphs" fill="#848cb5">0:42  ok           0.1 s</text>
+<text x="293.2" y="162" textLength="33.6" lengthAdjust="spacingAndGlyphs" fill="#7aa2f7">head</text>
+<text x="335.2" y="162" textLength="16.8" lengthAdjust="spacingAndGlyphs" fill="#c0caf5">-5</text>
+<path d="M 1019.8 148.0 V 167.0" fill="none" stroke="#7aa2f7" stroke-width="1.4"/>
+<path d="M 20.2 167.0 V 186.0" fill="none" stroke="#7aa2f7" stroke-width="1.4"/>
+<text x="58.0" y="181" textLength="201.6" lengthAdjust="spacingAndGlyphs" fill="#848cb5">1:15  ok           8.5 s</text>
+<text x="276.4" y="181" textLength="42.0" lengthAdjust="spacingAndGlyphs" fill="#7aa2f7" font-weight="bold">cargo</text>
+<text x="326.8" y="181" textLength="235.2" lengthAdjust="spacingAndGlyphs" fill="#c0caf5">test --quiet 2&gt;&amp;1 | tail -20</text>
+<path d="M 1019.8 167.0 V 186.0" fill="none" stroke="#7aa2f7" stroke-width="1.4"/>
+<path d="M 20.2 186.0 V 205.0" fill="none" stroke="#7aa2f7" stroke-width="1.4"/>
+<text x="24.4" y="200" textLength="8.4" lengthAdjust="spacingAndGlyphs" fill="#7aa2f7">▸</text>
+<text x="58.0" y="200" textLength="201.6" lengthAdjust="spacingAndGlyphs" fill="#f7768e">1:15  exit 101     8.4 s</text>
+<text x="293.2" y="200" textLength="42.0" lengthAdjust="spacingAndGlyphs" fill="#7aa2f7">cargo</text>
+<text x="343.6" y="200" textLength="100.8" lengthAdjust="spacingAndGlyphs" fill="#c0caf5">test --quiet</text>
+<path d="M 1019.8 186.0 V 205.0" fill="none" stroke="#7aa2f7" stroke-width="1.4"/>
+<path d="M 20.2 205.0 V 224.0" fill="none" stroke="#7aa2f7" stroke-width="1.4"/>
+<text x="58.0" y="219" textLength="201.6" lengthAdjust="spacingAndGlyphs" fill="#848cb5">1:15  ok           8.4 s</text>
+<text x="293.2" y="219" textLength="33.6" lengthAdjust="spacingAndGlyphs" fill="#7aa2f7">tail</text>
+<text x="335.2" y="219" textLength="25.2" lengthAdjust="spacingAndGlyphs" fill="#c0caf5">-20</text>
+<path d="M 1019.8 205.0 V 224.0" fill="none" stroke="#7aa2f7" stroke-width="1.4"/>
+<path d="M 20.2 224.0 V 243.0" fill="none" stroke="#7aa2f7" stroke-width="1.4"/>
+<text x="58.0" y="238" textLength="201.6" lengthAdjust="spacingAndGlyphs" fill="#848cb5">2:01  ok           6.5 s</text>
+<text x="276.4" y="238" textLength="8.4" lengthAdjust="spacingAndGlyphs" fill="#c0caf5" font-weight="bold">#</text>
+<text x="293.2" y="238" textLength="722.4" lengthAdjust="spacingAndGlyphs" fill="#c0caf5">Run the checks, and say how they ended\nfor file in src/*.rs; do\n  rustfmt --check &quot;…</text>
+<path d="M 1019.8 224.0 V 243.0" fill="none" stroke="#7aa2f7" stroke-width="1.4"/>
+<path d="M 20.2 243.0 V 262.0" fill="none" stroke="#7aa2f7" stroke-width="1.4"/>
+<text x="58.0" y="257" textLength="201.6" lengthAdjust="spacingAndGlyphs" fill="#848cb5">2:01  ok           0.1 s</text>
+<text x="293.2" y="257" textLength="58.8" lengthAdjust="spacingAndGlyphs" fill="#7aa2f7">rustfmt</text>
+<text x="360.4" y="257" textLength="159.6" lengthAdjust="spacingAndGlyphs" fill="#c0caf5">--check src/cart.rs</text>
+<path d="M 1019.8 243.0 V 262.0" fill="none" stroke="#7aa2f7" stroke-width="1.4"/>
+<path d="M 20.2 262.0 V 281.0" fill="none" stroke="#7aa2f7" stroke-width="1.4"/>
+<text x="58.0" y="276" textLength="201.6" lengthAdjust="spacingAndGlyphs" fill="#848cb5">2:01  ok           0.1 s</text>
+<text x="293.2" y="276" textLength="58.8" lengthAdjust="spacingAndGlyphs" fill="#7aa2f7">rustfmt</text>
+<text x="360.4" y="276" textLength="151.2" lengthAdjust="spacingAndGlyphs" fill="#c0caf5">--check src/tax.rs</text>
+<path d="M 1019.8 262.0 V 281.0" fill="none" stroke="#7aa2f7" stroke-width="1.4"/>
+<path d="M 20.2 281.0 V 300.0" fill="none" stroke="#7aa2f7" stroke-width="1.4"/>
+<text x="58.0" y="295" textLength="201.6" lengthAdjust="spacingAndGlyphs" fill="#848cb5">2:01  ok           6.0 s</text>
+<text x="293.2" y="295" textLength="42.0" lengthAdjust="spacingAndGlyphs" fill="#7aa2f7">cargo</text>
+<text x="343.6" y="295" textLength="100.8" lengthAdjust="spacingAndGlyphs" fill="#c0caf5">test --quiet</text>
+<path d="M 1019.8 281.0 V 300.0" fill="none" stroke="#7aa2f7" stroke-width="1.4"/>
+<path d="M 20.2 300.0 V 319.0" fill="none" stroke="#7aa2f7" stroke-width="1.4"/>
+<text x="58.0" y="314" textLength="201.6" lengthAdjust="spacingAndGlyphs" fill="#f7768e">2:20  exit 1       1.3 s</text>
+<text x="276.4" y="314" textLength="16.8" lengthAdjust="spacingAndGlyphs" fill="#7aa2f7" font-weight="bold">cd</text>
+<text x="301.6" y="314" textLength="243.6" lengthAdjust="spacingAndGlyphs" fill="#c0caf5">tests &amp;&amp; python3 -m pytest -q</text>
+<path d="M 1019.8 300.0 V 319.0" fill="none" stroke="#7aa2f7" stroke-width="1.4"/>
+<path d="M 20.2 319.0 V 338.0" fill="none" stroke="#7aa2f7" stroke-width="1.4"/>
+<text x="58.0" y="333" textLength="201.6" lengthAdjust="spacingAndGlyphs" fill="#f7768e">2:20  exit 1       1.2 s</text>
+<text x="293.2" y="333" textLength="58.8" lengthAdjust="spacingAndGlyphs" fill="#7aa2f7">python3</text>
+<text x="360.4" y="333" textLength="193.2" lengthAdjust="spacingAndGlyphs" fill="#c0caf5">-m pytest -q (in tests)</text>
+<path d="M 1019.8 319.0 V 338.0" fill="none" stroke="#7aa2f7" stroke-width="1.4"/>
+<path d="M 20.2 338.0 V 357.0" fill="none" stroke="#7aa2f7" stroke-width="1.4"/>
+<text x="41.2" y="352" textLength="268.8" lengthAdjust="spacingAndGlyphs" fill="#848cb5">+ Claude Code itself: 3 commands</text>
+<path d="M 1019.8 338.0 V 357.0" fill="none" stroke="#7aa2f7" stroke-width="1.4"/>
+<path d="M 20.2 357.0 V 376.0" fill="none" stroke="#7aa2f7" stroke-width="1.4"/>
+<path d="M 1019.8 357.0 V 376.0" fill="none" stroke="#7aa2f7" stroke-width="1.4"/>
+<path d="M 20.2 376.0 V 395.0" fill="none" stroke="#7aa2f7" stroke-width="1.4"/>
+<path d="M 1019.8 376.0 V 395.0" fill="none" stroke="#7aa2f7" stroke-width="1.4"/>
+<path d="M 20.2 395.0 V 414.0" fill="none" stroke="#7aa2f7" stroke-width="1.4"/>
+<path d="M 1019.8 395.0 V 414.0" fill="none" stroke="#7aa2f7" stroke-width="1.4"/>
+<path d="M 20.2 414.0 V 433.0" fill="none" stroke="#7aa2f7" stroke-width="1.4"/>
+<path d="M 1019.8 414.0 V 433.0" fill="none" stroke="#7aa2f7" stroke-width="1.4"/>
+<path d="M 20.2 433.0 V 452.0" fill="none" stroke="#7aa2f7" stroke-width="1.4"/>
+<path d="M 1019.8 433.0 V 452.0" fill="none" stroke="#7aa2f7" stroke-width="1.4"/>
+<path d="M 20.2 452.0 Q 20.2 461.5 24.4 461.5M24.4 461.5h991.2M 1019.8 452.0 Q 1019.8 461.5 1015.6 461.5" fill="none" stroke="#7aa2f7" stroke-width="1.4"/>
+<text x="24.4" y="485" textLength="42.0" lengthAdjust="spacingAndGlyphs" fill="#c0caf5" font-weight="bold">Enter</text>
+<text x="74.8" y="485" textLength="33.6" lengthAdjust="spacingAndGlyphs" fill="#848cb5">open</text>
+<text x="125.2" y="485" textLength="8.4" lengthAdjust="spacingAndGlyphs" fill="#c0caf5" font-weight="bold">/</text>
+<text x="142.0" y="485" textLength="50.4" lengthAdjust="spacingAndGlyphs" fill="#848cb5">filter</text>
+<text x="209.2" y="485" textLength="8.4" lengthAdjust="spacingAndGlyphs" fill="#c0caf5" font-weight="bold">?</text>
+<text x="226.0" y="485" textLength="33.6" lengthAdjust="spacingAndGlyphs" fill="#848cb5">help</text>
+<text x="276.4" y="485" textLength="25.2" lengthAdjust="spacingAndGlyphs" fill="#c0caf5" font-weight="bold">Tab</text>
+<text x="310.0" y="485" textLength="84.0" lengthAdjust="spacingAndGlyphs" fill="#848cb5">other view</text>
+<text x="646.0" y="485" textLength="84.0" lengthAdjust="spacingAndGlyphs" fill="#11131c" font-weight="bold">k keep all</text>
+<text x="755.2" y="485" textLength="109.2" lengthAdjust="spacingAndGlyphs" fill="#f7768e">d discard all</text>
+<text x="889.6" y="485" textLength="117.6" lengthAdjust="spacingAndGlyphs" fill="#c0caf5">q decide later</text>
+</g>
+</svg>

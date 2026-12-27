@@ -17,6 +17,7 @@ use nix::sys::signalfd::{SfdFlags, SignalFd};
 use nix::sys::termios::{FlushArg, tcflush};
 use ratatui::crossterm::cursor::Show;
 use ratatui::crossterm::execute;
+use ratatui::crossterm::style::Print;
 use ratatui::crossterm::terminal::{
     EnterAlternateScreen, LeaveAlternateScreen, disable_raw_mode, enable_raw_mode,
 };
@@ -31,6 +32,12 @@ const ENDING: [Signal; 4] = [
     Signal::SIGQUIT,
     Signal::SIGTERM,
 ];
+
+/// Asks for clicks, the wheel and movements with a button held down, in the form that
+/// also works in wide windows. The library would ask for every movement, which is a
+/// lot to read for nothing.
+const MOUSE_ON: &str = "\x1b[?1000h\x1b[?1002h\x1b[?1006h";
+const MOUSE_OFF: &str = "\x1b[?1006l\x1b[?1002l\x1b[?1000l";
 
 /// The terminal while the screen is open.
 pub struct Open {
@@ -67,7 +74,7 @@ impl Open {
         enable_raw_mode()?;
         // Keys that were meant for the agent must not decide anything here.
         forget_input()?;
-        execute!(io::stderr(), EnterAlternateScreen)?;
+        execute!(io::stderr(), EnterAlternateScreen, Print(MOUSE_ON))?;
         Ok(open)
     }
 
@@ -125,7 +132,7 @@ impl Drop for Open {
 /// If it fails, the terminal is most likely gone.
 fn restore() {
     if TAKEN.swap(false, Ordering::SeqCst) {
-        let _ = execute!(io::stderr(), LeaveAlternateScreen, Show);
+        let _ = execute!(io::stderr(), Print(MOUSE_OFF), LeaveAlternateScreen, Show);
         let _ = disable_raw_mode();
     }
 }
