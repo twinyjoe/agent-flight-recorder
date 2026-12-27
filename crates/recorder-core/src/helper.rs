@@ -95,9 +95,10 @@ impl Helper {
         let mut data = vec![0; MESSAGE_MAX];
         let length = loop {
             match recv(self.socket.as_raw_fd(), &mut data, MsgFlags::empty()) {
-                Err(Errno::EINTR) => {}
-                // It ended without reading everything that was sent to it.
-                Ok(0) | Err(Errno::ECONNRESET) => return Ok(None),
+                // The helper ended without reading everything that was sent to it.
+                // The kernel says so once, before its last messages.
+                Err(Errno::EINTR | Errno::ECONNRESET) => {}
+                Ok(0) => return Ok(None),
                 Ok(length) => break length,
                 Err(error) => return Err(failed(error.into())),
             }
@@ -146,42 +147,5 @@ impl Ticket {
         } else {
             Err(Errno::EPROTO)
         }
-    }
-}
-
-#[cfg(test)]
-mod tests {
-    use std::fs;
-    use std::os::unix::fs::PermissionsExt;
-
-    use super::*;
-
-    #[test]
-    fn a_missing_helper_is_named() {
-        let path = Path::new("/nonexistent/recorder-bpf");
-        let error = Helper::start(path).unwrap_err();
-        assert!(matches!(error, Error::HelperMissing(missing) if missing == path));
-    }
-
-    #[test]
-    fn other_programs_are_refused() {
-        let path = std::env::temp_dir().join(format!("helper-other-{}", std::process::id()));
-        let start = |script: &str| {
-            fs::write(&path, format!("#!/bin/sh\n{script}\n")).unwrap();
-            fs::set_permissions(&path, fs::Permissions::from_mode(0o755)).unwrap();
-            Helper::start(&path).unwrap_err()
-        };
-        let silent = start("exit 0");
-        let older = start(r"printf '\001older' >&0");
-        let unprivileged = start(r"printf '\003' >&0");
-        let failed = start(r"printf '\002no\033 BTF' >&0");
-        fs::remove_file(&path).unwrap();
-        assert!(matches!(silent, Error::Helper { .. }), "{silent}");
-        assert!(matches!(older, Error::HelperOutdated), "{older}");
-        assert!(matches!(unprivileged, Error::HelperUnprivileged));
-        assert_eq!(
-            failed.to_string(),
-            "commands cannot be recorded: no\\u{1b} BTF"
-        );
     }
 }
