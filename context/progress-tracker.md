@@ -4,7 +4,7 @@ Last updated: 2026-12-27
 
 ## Now
 
-**Phase:** M0 is done: every spike works on Joe's machine. Joe builds locally with Claude Code on the Linux Lite machine. M1, file capture, and M2, the command log, are done too. Next: M3, the review screen, which completes the MVP. It has no plan yet.
+**Phase:** M0 is done: every spike works on Joe's machine. Joe builds locally with Claude Code on the Linux Lite machine. M1, file capture, and M2, the command log, are done too. Next: M3, the review screen, which completes the MVP. The plan is in [m3-plan.md](m3-plan.md) and waits for Joe's approval.
 
 - [x] Check existing tools: [comparison](https://claude.ai/artifact/WUW94ai5mh3TxZhp5VF8ES)
 - [x] Joe chose the direction: keep the original plan
@@ -94,6 +94,7 @@ Joe confirmed the four main ones on 2026-12-26; they are under Decisions. These 
 
 ## Log
 
+- 2026-12-27: M3 plan written, after testing `ratatui`, two diff libraries and the recognition of Claude's own commands.
 - 2026-12-27: M2 is done. Joe ran a real Claude Code session through `recorder` on a temporary Git project, kept it and reported that nothing looked wrong. The log matched Claude Code's own transcript, and only the expected files changed. The M2 plan was deleted, as planned; `architecture.md` has the lasting facts.
 - 2026-12-27: M2 step 5, first half: the load test lost nothing.
 - 2026-12-27: M2 step 4: `recorder commands [id]`, and the number of commands after a run and in `recorder review`.
