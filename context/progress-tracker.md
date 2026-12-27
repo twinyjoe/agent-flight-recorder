@@ -4,7 +4,7 @@ Last updated: 2026-12-27
 
 ## Now
 
-**Phase:** M0 is done: every spike works on Joe's machine. Joe builds locally with Claude Code on the Linux Lite machine. M1, file capture, and M2, the command log, are done too. Next: M3, the review screen, which completes the MVP. The plan is in [m3-plan.md](m3-plan.md) and waits for Joe's approval.
+**Phase:** M0 is done: every spike works on Joe's machine. Joe builds locally with Claude Code on the Linux Lite machine. M1, file capture, and M2, the command log, are done too. Next: M3, the review screen, which completes the MVP. The approved plan is in [m3-plan.md](m3-plan.md). Next: step 1, the shorter command list.
 
 - [x] Check existing tools: [comparison](https://claude.ai/artifact/WUW94ai5mh3TxZhp5VF8ES)
 - [x] Joe chose the direction: keep the original plan
@@ -73,6 +73,7 @@ Each one is small and throwaway. Its result goes into `architecture.md`.
 | 2026-12-26 | Licence: `MIT OR Apache-2.0`; kernel-side eBPF code `MIT OR GPL-2.0`, declared as `Dual MIT/GPL` | Joe |
 | 2026-12-26 | MVP accepts that direct renames of existing directories fail with `EXDEV` in the overlay, and tells users | Joe |
 | 2026-12-27 | M2 plan approved: `aya` and `aya-ebpf`; fork events in the log; `recorder commands [id]`; `recorder run` stops without the helper unless `--no-commands` is given; nightly Rust pinned to `nightly-2026-12-25` | Joe |
+| 2026-12-27 | M3 plan approved: `ratatui` with `crossterm`, and `similar`; Claude Code's housekeeping is folded, with `recorder commands --all`; the screen only decides, and the M1 code keeps or discards; `keep` and `discard` are still typed | Joe |
 
 ## Assumptions to confirm
 

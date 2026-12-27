@@ -1,6 +1,6 @@
 # M3 plan: review screen
 
-Status: **proposed on 2026-12-27, waiting for Joe's approval**, including the decisions at the end. Delete this file when M3 is done; lasting facts move to `architecture.md` and `ui-context.md`.
+Status: **approved by Joe on 2026-12-27**, including the five decisions at the end. Delete this file when M3 is done; lasting facts move to `architecture.md` and `ui-context.md`.
 
 ## Result
 
