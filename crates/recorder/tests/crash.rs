@@ -80,7 +80,15 @@ fn close_terminal(sandbox: &Sandbox, script: &str, ready: impl Fn(&Sandbox)) {
     let end = || Stdio::from(slave.try_clone().unwrap());
     let recorder = env!("CARGO_BIN_EXE_recorder");
     let mut child = Command::new("setsid")
-        .args(["--ctty", recorder, "run", "sh", "-c", script])
+        .args([
+            "--ctty",
+            recorder,
+            "run",
+            "--no-commands",
+            "sh",
+            "-c",
+            script,
+        ])
         .current_dir(&sandbox.project)
         .env("XDG_STATE_HOME", sandbox.root.join("state"))
         .env("HOME", sandbox.root.join("home"))
@@ -158,7 +166,7 @@ fn with_full_disk(sandbox: &Sandbox, script: &str) -> String {
     let script = format!(
         r#"set -e; R='{}'
         mount -t tmpfs -o size=2m tmpfs "$XDG_STATE_HOME"
-        "$R" run sh -c 'echo x > new; cat /dev/zero > big; exit 3' < /dev/null 2>&1 || echo "status $?"
+        "$R" run --no-commands sh -c 'echo x > new; cat /dev/zero > big; exit 3' < /dev/null 2>&1 || echo "status $?"
         cd "$XDG_STATE_HOME"/recorder/sessions/*; echo ---; {script}"#,
         env!("CARGO_BIN_EXE_recorder")
     );

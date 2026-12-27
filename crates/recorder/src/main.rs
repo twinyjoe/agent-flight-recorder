@@ -10,9 +10,10 @@ use std::process::ExitCode;
 use std::time::Duration;
 
 use clap::{Parser, Subcommand};
+use recorder_core::helper::INSTALLED;
 use recorder_core::keep::Outcome;
 use recorder_core::project::{self, Warning};
-use recorder_core::run::{self, Notice};
+use recorder_core::run::{self, Missing, Notice};
 use recorder_core::session::{Session, State, Store, Summary};
 use recorder_core::{Error, display};
 
@@ -33,6 +34,9 @@ struct Cli {
 enum Command {
     /// Run a command in the current directory and capture its file changes
     Run {
+        /// Do not record the commands that it runs, only its file changes
+        #[arg(long)]
+        no_commands: bool,
         /// The command and its arguments
         #[arg(required = true, trailing_var_arg = true, allow_hyphen_values = true)]
         command: Vec<OsString>,
@@ -49,7 +53,10 @@ enum Command {
 fn main() -> ExitCode {
     let cli = Cli::parse();
     let result = match cli.command {
-        Command::Run { command } => run(&command),
+        Command::Run {
+            no_commands,
+            command,
+        } => run(&command, !no_commands),
         Command::List => list().map(|()| ExitCode::SUCCESS),
         Command::Review { id } => {
             report::ignore_closed_pipe(review(id)).map(|()| ExitCode::SUCCESS)
@@ -73,7 +80,7 @@ fn failure_code(error: &anyhow::Error) -> ExitCode {
     }
 }
 
-fn run(command: &[OsString]) -> anyhow::Result<ExitCode> {
+fn run(command: &[OsString], record_commands: bool) -> anyhow::Result<ExitCode> {
     let store = Store::open(&Store::default_root()?)?;
     clean_up(&store);
     let project = project::check(&store, Path::new("."))?;
@@ -85,10 +92,16 @@ fn run(command: &[OsString]) -> anyhow::Result<ExitCode> {
         &store,
         &project,
         command,
+        record_commands.then_some(Path::new(INSTALLED)),
         |session| {
+            let commands = if record_commands {
+                "Commands are recorded, but not stored yet."
+            } else {
+                "Commands are not recorded."
+            };
             eprintln!(
                 "recorder: recording session {} in {shown}. Your files change only if you keep \
-                 them. Commands are not recorded yet.",
+                 them. {commands}",
                 session.meta().id
             );
         },
@@ -98,8 +111,12 @@ fn run(command: &[OsString]) -> anyhow::Result<ExitCode> {
                  running. Waiting for them. Press Ctrl-C to stop them."
             ),
             Notice::Stopping => eprintln!("recorder: stopping the remaining processes."),
+            Notice::Incomplete(missing) => {
+                eprintln!("recorder: warning: {}", describe_missing(missing));
+            }
         },
-    )?;
+    )
+    .map_err(with_advice)?;
     let id = session.meta().id.clone();
     let exit_code = session.meta().exit_code.unwrap_or(FAILURE);
     eprint!("recorder: session {id} has ended. ");
@@ -110,6 +127,46 @@ fn run(command: &[OsString]) -> anyhow::Result<ExitCode> {
         eprintln!("recorder: see `recorder review {id}`.");
     }
     Ok(ExitCode::from(exit_code))
+}
+
+/// Says how to install the helper, if that is what went wrong.
+fn with_advice(error: Error) -> anyhow::Error {
+    let advice = match error {
+        Error::HelperMissing(_) | Error::HelperOutdated | Error::HelperUnprivileged => {
+            // Both programs are built into the same directory.
+            let built = std::env::current_exe().unwrap_or_default();
+            install_commands(&built.with_file_name("recorder-bpf"))
+        }
+        Error::HelperFailed(_) | Error::Helper { .. } => String::new(),
+        error => return error.into(),
+    };
+    anyhow::anyhow!(
+        "{:#}. Nothing was started, and your files have not changed.{advice}\n\
+         To record only file changes, use `recorder run --no-commands`.",
+        anyhow::Error::new(error)
+    )
+}
+
+fn install_commands(built: &Path) -> String {
+    // Within single quotes, a shell takes everything literally.
+    let built = display::path(built).replace('\'', r"'\''");
+    format!(
+        "\nInstall it with these commands, once and after each update:\n\n  \
+         sudo install -D -o root -g root -m 0755 '{built}' {INSTALLED}\n  \
+         sudo setcap cap_bpf,cap_perfmon+ep {INSTALLED}\n"
+    )
+}
+
+fn describe_missing(missing: Missing) -> String {
+    match missing {
+        Missing::Rest => "the helper that records commands ended too early, so the commands after \
+             that are missing. File changes are not affected."
+            .into(),
+        Missing::Some { events, processes } => format!(
+            "commands came too fast to record all of them. Missing are {events} events, and \
+             everything that {processes} processes did. File changes are not affected."
+        ),
+    }
 }
 
 /// Old leftovers only take up space, so they must not stop anything.
@@ -390,6 +447,12 @@ mod tests {
         assert_eq!(text(3600), "1 h ago");
         assert_eq!(text(86_400), "1 day ago");
         assert_eq!(text(200_000), "2 days ago");
+    }
+
+    #[test]
+    fn the_install_commands_can_be_pasted() {
+        let text = install_commands(Path::new("/home/joe's code/recorder-bpf"));
+        assert!(text.contains(r"0755 '/home/joe'\''s code/recorder-bpf' /usr/local/libexec/"));
     }
 
     #[test]

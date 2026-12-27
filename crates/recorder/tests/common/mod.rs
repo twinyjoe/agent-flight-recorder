@@ -44,7 +44,17 @@ impl Sandbox {
         Store::open(&self.root.join("state/recorder")).unwrap()
     }
 
+    /// The recorder, without the helper, which is not installed everywhere.
     pub fn recorder(&self, args: &[&str]) -> Command {
+        match args.split_first() {
+            Some((&"run", rest)) => {
+                self.recorder_with_commands(&[&["run", "--no-commands"], rest].concat())
+            }
+            _ => self.recorder_with_commands(args),
+        }
+    }
+
+    pub fn recorder_with_commands(&self, args: &[&str]) -> Command {
         let mut command = Command::new(env!("CARGO_BIN_EXE_recorder"));
         command
             .args(args)
@@ -103,9 +113,12 @@ pub struct Terminal {
 
 impl Terminal {
     pub fn start(sandbox: &Sandbox, args: &[&str]) -> Self {
+        Self::open(sandbox.recorder(args))
+    }
+
+    pub fn open(mut command: Command) -> Self {
         let (master, slave) = pseudo_terminal();
         let end = || Stdio::from(slave.try_clone().unwrap());
-        let mut command = sandbox.recorder(args);
         let child = command
             .stdin(end())
             .stdout(end())

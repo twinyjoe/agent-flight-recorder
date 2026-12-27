@@ -23,7 +23,7 @@ The child waits in step 4 so that no command runs before recording is active.
 
 The mount in step 3 is itself the check that the system supports overlays: it happens before the agent starts, and on the real project. If it fails, `recorder` names the step and the likely cause, and removes the empty session. M2 adds a check for BTF and the helper to step 1.
 
-"The process tree has ended" is known without eBPF: `recorder` is a child subreaper, so processes that the agent detaches become its own children. It waits for them, and Ctrl-C then stops them.
+"The process tree has ended" is known without eBPF: `recorder` is a child subreaper, so processes that the agent detaches become its own children. It waits for them, and Ctrl-C then stops them. The helper is a child as well, so `recorder` stops it when it sees no other process below itself. That look can miss a new process, so the session still ends only when no child is left; a process that was missed makes the command log incomplete, but its file changes are captured.
 
 Terminal signals: Ctrl-C and Ctrl-\ belong to the agent, and `recorder` ignores them while it runs. After the agent ends, `recorder` takes the terminal back and restores its settings, because a killed full-screen program leaves them unusable. If the agent suspends itself, `recorder` suspends too, so that the user's shell takes over.
 
@@ -169,7 +169,7 @@ sudo setcap cap_bpf,cap_perfmon+ep /usr/local/libexec/recorder-bpf
 
 `recorder` starts the helper at the beginning of each session, before the user namespace is created, and it exits when the session ends. There is no background service. The M0 spike confirmed that these two capabilities are enough on kernel 6.8.
 
-If the helper is missing or cannot load, `recorder run` stops with the reason and the fix. **[A]** `--no-commands` continues with file capture only.
+If the helper is missing or cannot load, `recorder run` stops with the reason and the fix, before there is a session. With `--no-commands`, it captures files only. If the helper ends during a session, the agent continues, and `recorder` says afterwards that the command log is incomplete.
 
 A shell builtin such as `cd` or `echo` does not `exec`, so it is not logged separately. It appears only inside the arguments of its parent, as in `bash -c "..."`.
 

@@ -12,7 +12,7 @@ The whole interface is a terminal. **[A]** marks an assumption.
 
 | Command | Purpose |
 |---|---|
-| `recorder run <command> [args]` | Record a session, then review it |
+| `recorder run [--no-commands] <command> [args]` | Record a session, then review it. With the option, only file changes |
 | `recorder list` **[A]** | List sessions and their state |
 | `recorder review [id]` **[A]** | Reopen a pending session, or read a finished one |
 

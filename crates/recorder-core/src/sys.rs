@@ -17,6 +17,7 @@ use nix::libc;
 use nix::sys::signal::{SaFlags, SigAction, SigHandler, SigSet, Signal, sigaction};
 use nix::unistd::{pipe2, read, write};
 
+use crate::helper::Ticket;
 use crate::overlay::Overlay;
 
 /// Signals that the terminal sends to the agent and to this process alike.
@@ -69,29 +70,39 @@ fn set_keyboard_signals(handler: SigHandler) -> nix::Result<SavedSignals> {
     }
 }
 
+/// Stands for [`Ticket::request`] among the steps of [`Overlay::enter`].
+const REQUEST_STEP: u8 = u8::MAX;
+
 pub(crate) enum StartError {
     /// A step of [`Overlay::enter`] failed.
     Overlay(u8, Errno),
+    /// The helper did not agree to record the process.
+    Helper(Errno),
     /// The program could not be started.
     Program(io::Error),
 }
 
 /// Starts `command` inside the overlay, with the signal settings that this
-/// process had at first.
+/// process had at first. With a ticket, it starts only once it is recorded.
 pub(crate) fn spawn(
     mut command: Command,
     overlay: Overlay,
     signals: SavedSignals,
+    ticket: Option<Ticket>,
 ) -> Result<Child, StartError> {
     let error = |e: Errno| StartError::Program(e.into());
     let (report, reporter): (OwnedFd, OwnedFd) = pipe2(OFlag::O_CLOEXEC).map_err(error)?;
     let prepare = move || {
         restore_keyboard_signals(signals)?;
-        overlay.enter().map_err(|(step, errno)| {
-            // If this fails too, the error is reported without its step.
-            let _ = write(&reporter, &[step]);
-            errno.into()
-        })
+        let request = || ticket.map_or(Ok(()), Ticket::request);
+        let entered = overlay.enter();
+        entered
+            .and_then(|()| request().map_err(|errno| (REQUEST_STEP, errno)))
+            .map_err(|(step, errno)| {
+                // If this fails too, the error is reported without its step.
+                let _ = write(&reporter, &[step]);
+                errno.into()
+            })
     };
     // SAFETY: `prepare` runs between fork and exec. It only makes system calls,
     // with everything they need allocated beforehand.
@@ -103,6 +114,9 @@ pub(crate) fn spawn(
     result.map_err(|error| {
         let mut step = [0];
         match (read(&report, &mut step), error.raw_os_error()) {
+            (Ok(1), Some(errno)) if step[0] == REQUEST_STEP => {
+                StartError::Helper(Errno::from_raw(errno))
+            }
             (Ok(1), Some(errno)) => StartError::Overlay(step[0], Errno::from_raw(errno)),
             _ => StartError::Program(error),
         }

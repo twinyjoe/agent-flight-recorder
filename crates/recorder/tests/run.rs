@@ -333,3 +333,22 @@ fn nothing_is_mounted_outside_the_session() {
     let inner = sandbox.upper().parent().unwrap().join("work/work");
     assert_eq!(fs::metadata(inner).unwrap().mode() & 0o777, 0);
 }
+
+#[test]
+fn a_missing_helper_is_explained() {
+    // Only where it is really missing: the path is fixed.
+    if std::path::Path::new(recorder_core::helper::INSTALLED).exists() {
+        return;
+    }
+    let sandbox = Sandbox::new("no-helper");
+    let output = sandbox
+        .recorder_with_commands(&["run", "touch", "started"])
+        .output()
+        .unwrap();
+    let messages = text(&output.stderr);
+    assert_eq!(output.status.code(), Some(125));
+    for part in ["Nothing was started", "sudo setcap", "--no-commands"] {
+        assert!(messages.contains(part), "{messages}");
+    }
+    assert!(sandbox.sessions().is_empty());
+}

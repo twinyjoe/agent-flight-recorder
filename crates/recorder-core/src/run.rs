@@ -15,6 +15,8 @@ use nix::sys::signal::{Signal, kill, raise};
 use nix::sys::wait::{WaitPidFlag, WaitStatus, waitpid};
 use nix::unistd::{Pid, getpid};
 
+use crate::commands::Recording;
+use crate::helper::Helper;
 use crate::overlay::{self, Overlay};
 use crate::session::{Session, Store};
 use crate::sys::{self, SavedSignals, StartError};
@@ -32,6 +34,8 @@ const PATIENCE: Duration = Duration::from_secs(3);
 /// What happens while a session runs, for the user interface to report.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Notice {
+    /// The session has ended, but not all of its commands were recorded.
+    Incomplete(Missing),
     /// The agent has ended, but this many of its processes have not. Ctrl-C
     /// stops them.
     StillRunning(usize),
@@ -39,8 +43,20 @@ pub enum Notice {
     Stopping,
 }
 
+/// What the record of the commands lacks.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Missing {
+    /// This many events and processes, at least one of them.
+    Some { events: u64, processes: u64 },
+    /// Everything after an unknown moment, because the helper ended too early.
+    Rest,
+}
+
 /// Runs `command` over `project` and returns the session, waiting for a
 /// decision. If the agent cannot start, no session is left behind.
+///
+/// The helper at the path `helper` records the commands. Without one, only file
+/// changes are recorded.
 ///
 /// Changes signal settings and collects child processes for the whole program,
 /// so nothing else in it may do either at the same time.
@@ -48,9 +64,12 @@ pub fn run(
     store: &Store,
     project: &Path,
     command: &[OsString],
+    helper: Option<&Path>,
     started: impl FnOnce(&Session),
     mut notify: impl FnMut(Notice),
 ) -> Result<Session> {
+    // First, so that a system without it does not even get a session.
+    let helper = helper.map(Helper::start).transpose()?;
     let mut session = store.create(command, project)?;
     // Checked again now that a keep can see this session, so that neither can
     // miss the other.
@@ -59,19 +78,23 @@ pub fn run(
         return Err(error);
     }
     let terminal = Terminal::save();
-    let (agent, signals) = match start(&session, project, command, started) {
+    let (agent, signals) = match start(&session, project, command, helper.as_ref(), started) {
         Ok(started) => started,
         Err(error) => {
             session.remove_unstarted(store)?;
             return Err(error);
         }
     };
-    let exit_code = wait_for_agent(agent)?;
+    let mut recording = helper.map(Recording::new);
+    let exit_code = wait_for_agent(agent, &mut recording)?;
     if let Some(terminal) = terminal {
         terminal.restore();
     }
-    wait_for_the_rest(&mut notify)?;
+    wait_for_the_rest(&mut recording, &mut notify)?;
     session.finish(exit_code)?;
+    if let Some(missing) = recording.and_then(|recording| recording.missing()) {
+        notify(Notice::Incomplete(missing));
+    }
     // The decision is saved as open, so Ctrl-C may end this program again.
     sys::restore_keyboard_signals(signals).map_err(process("set up signals"))?;
     Ok(session)
@@ -81,6 +104,7 @@ fn start(
     session: &Session,
     project: &Path,
     command: &[OsString],
+    helper: Option<&Helper>,
     started: impl FnOnce(&Session),
 ) -> Result<(Pid, SavedSignals)> {
     let id = &session.meta().id;
@@ -97,7 +121,12 @@ fn start(
     started(session);
     let mut command = Command::new(program);
     command.args(args);
-    let child = sys::spawn(command, overlay, signals).map_err(|error| match error {
+    let ticket = helper.map(Helper::ticket);
+    let child = sys::spawn(command, overlay, signals, ticket).map_err(|error| match error {
+        StartError::Helper(errno) => match helper {
+            Some(helper) => helper.refusal(errno),
+            None => process("start the agent")(errno),
+        },
         StartError::Overlay(step, errno) => overlay::error(step, errno),
         StartError::Program(source) => Error::Start {
             program: program.clone(),
@@ -109,7 +138,7 @@ fn start(
 }
 
 /// Waits for the agent itself, and returns its status as a shell would.
-fn wait_for_agent(agent: Pid) -> Result<u8> {
+fn wait_for_agent(agent: Pid, recording: &mut Option<Recording>) -> Result<u8> {
     loop {
         match waitpid(None, Some(WaitPidFlag::WUNTRACED)) {
             Ok(WaitStatus::Exited(pid, code)) if pid == agent => {
@@ -131,7 +160,8 @@ fn wait_for_agent(agent: Pid) -> Result<u8> {
                 raise(Signal::SIGTSTP).map_err(process("suspend"))?;
                 ignore_gone(kill(agent, Signal::SIGCONT)).map_err(process("resume the agent"))?;
             }
-            Ok(_) | Err(Errno::EINTR) => {}
+            Ok(status) => note_end(recording, status),
+            Err(Errno::EINTR) => {}
             Err(error) => return Err(process("wait for the agent")(error)),
         }
     }
@@ -139,24 +169,43 @@ fn wait_for_agent(agent: Pid) -> Result<u8> {
 
 /// Waits for processes that the agent left running. The overlay stays in use,
 /// and the changes can still grow, until the last one ends.
-fn wait_for_the_rest(notify: &mut impl FnMut(Notice)) -> Result<()> {
+///
+/// The helper is a child of this process too, so it has to end first.
+fn wait_for_the_rest(
+    recording: &mut Option<Recording>,
+    notify: &mut impl FnMut(Notice),
+) -> Result<()> {
     sys::note_interrupts().map_err(process("set up signals"))?;
     let start = Instant::now();
     let mut reported = false;
     let mut stopping: Option<Instant> = None;
-    while collect_ended()? {
-        if !reported && start.elapsed() >= QUIET {
-            notify(Notice::StillRunning(descendants().len()));
+    while collect_ended(recording)? {
+        let helper = recording.as_ref().and_then(Recording::helper);
+        let left = others(helper).len();
+        if let Some(recording) = recording {
+            match (left, recording.has_stopped()) {
+                (0, false) => {
+                    recording.stop()?;
+                    continue;
+                }
+                // A look at all processes can miss a new one. The session still
+                // waits for it, because it ends only without any children.
+                (1.., true) => recording.note_unrecorded(),
+                _ => {}
+            }
+        }
+        if !reported && left > 0 && start.elapsed() >= QUIET {
+            notify(Notice::StillRunning(left));
             reported = true;
         }
         if sys::interrupted() && stopping.is_none() {
             notify(Notice::Stopping);
             reported = true;
             stopping = Some(Instant::now());
-            signal_all(Signal::SIGTERM)?;
+            signal_all(Signal::SIGTERM, helper)?;
         }
         if stopping.is_some_and(|since| since.elapsed() >= PATIENCE) {
-            signal_all(Signal::SIGKILL)?;
+            signal_all(Signal::SIGKILL, helper)?;
         }
         sleep(POLL);
     }
@@ -164,19 +213,38 @@ fn wait_for_the_rest(notify: &mut impl FnMut(Notice)) -> Result<()> {
 }
 
 /// Collects processes that have ended. Returns whether any others remain.
-fn collect_ended() -> Result<bool> {
+fn collect_ended(recording: &mut Option<Recording>) -> Result<bool> {
     loop {
         match waitpid(None, Some(WaitPidFlag::WNOHANG)) {
             Ok(WaitStatus::StillAlive) => return Ok(true),
             Err(Errno::ECHILD) => return Ok(false),
-            Ok(_) | Err(Errno::EINTR) => {}
+            Ok(status) => note_end(recording, status),
+            Err(Errno::EINTR) => {}
             Err(error) => return Err(process("wait for the agent's processes")(error)),
         }
     }
 }
 
-fn signal_all(signal: Signal) -> Result<()> {
-    for pid in descendants() {
+/// Notices when the helper has ended. Its process ID can then belong to one of
+/// the agent's processes.
+fn note_end(recording: &mut Option<Recording>, status: WaitStatus) {
+    if let (Some(recording), WaitStatus::Exited(pid, _) | WaitStatus::Signaled(pid, ..)) =
+        (recording, status)
+        && recording.helper() == Some(pid)
+    {
+        recording.helper_has_ended();
+    }
+}
+
+/// The agent's processes: all below this one except the helper.
+fn others(helper: Option<Pid>) -> Vec<Pid> {
+    let mut found = descendants();
+    found.retain(|pid| Some(*pid) != helper);
+    found
+}
+
+fn signal_all(signal: Signal, helper: Option<Pid>) -> Result<()> {
+    for pid in others(helper) {
         ignore_gone(kill(pid, signal)).map_err(process("stop the agent's processes"))?;
     }
     Ok(())

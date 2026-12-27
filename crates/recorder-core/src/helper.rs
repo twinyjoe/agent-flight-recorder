@@ -73,6 +73,18 @@ impl Helper {
         Ticket(self.socket.as_raw_fd())
     }
 
+    /// Why a process that asked to be recorded was not, when all it knows is
+    /// this error number.
+    pub(crate) fn refusal(&self, errno: Errno) -> Error {
+        match self.receive() {
+            Ok(Some(Message::Failed(reason))) => Error::HelperFailed(reason),
+            _ => Error::Helper {
+                action: "get an answer from",
+                source: errno.into(),
+            },
+        }
+    }
+
     /// Waits for the next message. `None` means that the helper has ended, which
     /// is only right after [`Message::End`].
     pub fn receive(&self) -> Result<Option<Message>> {

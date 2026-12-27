@@ -4,7 +4,7 @@ Last updated: 2026-12-27
 
 ## Now
 
-**Phase:** M0 is done: every spike works on Joe's machine. Joe builds locally with Claude Code on the Linux Lite machine. M1, file capture, is done too. Next: M2, the command log. The approved plan is in [m2-plan.md](m2-plan.md). Step 1, the helper, is done and installed on Joe's machine. Next: step 2, connecting it to `recorder run`.
+**Phase:** M0 is done: every spike works on Joe's machine. Joe builds locally with Claude Code on the Linux Lite machine. M1, file capture, is done too. Next: M2, the command log. The approved plan is in [m2-plan.md](m2-plan.md). Steps 1 and 2 are done: `recorder run` records commands through the installed helper, but does not store them yet. Next: step 3, the log.
 
 - [x] Check existing tools: [comparison](https://claude.ai/artifact/WUW94ai5mh3TxZhp5VF8ES)
 - [x] Joe chose the direction: keep the original plan
@@ -36,7 +36,7 @@ Each one is small and throwaway. Its result goes into `architecture.md`.
 
 ## M2: command log
 
-- [ ] Helper binary, handshake and process tracking
+- [x] Helper binary, handshake and process tracking
 - [ ] Exec and exit events in `events.jsonl`, with a lost-event count
 - [ ] Install step for capabilities
 
@@ -90,6 +90,7 @@ Joe confirmed the four main ones on 2026-12-26; they are under Decisions. These 
 
 ## Log
 
+- 2026-12-27: M2 step 2: `recorder run` starts the helper, waits for the agent's processes without it, explains how to install it, and has `--no-commands`. Tested with the installed helper: Ctrl-C, Ctrl-Z, a killed helper and a killed recorder.
 - 2026-12-27: M2 step 1, the helper: `recorder-common`, `recorder-ebpf`, `recorder-bpf` and its client in `recorder-core`. Its tests pass with Ubuntu's kernel 6.8.0-146 in a temporary virtual machine, and on Joe's machine, where Joe installed it.
 - 2026-12-27: M2 plan written after testing the handshake between the agent's process and the helper on kernel 6.8, and approved by Joe.
 - 2026-12-26: M1 is done. In a third real session, with its shell blocked, Claude Code used its Edit and Write tools, and Joe kept the result. Every file matched the expected content and mode exactly. Joe reported that Ctrl-Z with `fg` worked and that nothing looked wrong on screen in any of the three sessions. The M1 plan was deleted, as planned; `architecture.md` has the lasting facts.
