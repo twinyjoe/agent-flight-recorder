@@ -4,7 +4,7 @@ Last updated: 2026-12-27
 
 ## Now
 
-**Phase:** M0 is done: every spike works on Joe's machine. Joe builds locally with Claude Code on the Linux Lite machine. M1, file capture, and M2, the command log, are done too. Next: M3, the review screen, which completes the MVP. The approved plan is in [m3-plan.md](m3-plan.md). Step 1 is done: `recorder commands` shows Claude's own commands first. Step 2 is done: `diff.rs` prepares the diffs. Step 3 is done: the review screen with files, diffs, keep and discard. Step 4 is done: the commands view, the filter and the remaining states. Next: step 5, a real session, for which Joe is needed.
+**Phase:** M0 is done: every spike works on Joe's machine. Joe builds locally with Claude Code on the Linux Lite machine. M1, file capture, M2, the command log, and M3, the review screen, are done too. That completes the MVP. Next: Joe chooses between the items under Later.
 
 - [x] Check existing tools: [comparison](https://claude.ai/artifact/WUW94ai5mh3TxZhp5VF8ES)
 - [x] Joe chose the direction: keep the original plan
@@ -51,12 +51,13 @@ Each one is small and throwaway. Its result goes into `architecture.md`.
 - [x] Commands view
 - [x] Keep, discard and decide later
 - [x] Every state listed in `ui-context.md`
-- [ ] A full real session meets "Done when" in `project-overview.md`
+- [x] A full real session meets "Done when" in `project-overview.md`
 
 ## Later
 
 - [ ] M4: Landlock write limits
 - [ ] M5: network recording
+- [ ] Improve the look and use of the review screen. Joe asked for this on 2026-12-27, for later; what exactly is open
 - [ ] Ideas: keep per file, other agents, undo after keep
 
 ## Decisions
@@ -96,6 +97,7 @@ Joe confirmed the four main ones on 2026-12-26; they are under Decisions. These 
 
 ## Log
 
+- 2026-12-27: M3 is done, and with it the MVP. Joe ran a real Claude Code session on a temporary Git project, kept it and was satisfied. No events were lost, the log has both of Claude's commands as in Claude Code's own transcript, and the project has the expected edit, new files, deletion and executable script. Discard, crashes, links and "unchanged until keep" were not part of this session; tests cover them, and M1 had a real session that was discarded. The M3 plan was deleted, as planned; `architecture.md` and `ui-context.md` have the lasting facts.
 - 2026-12-27: M3 step 4: the commands view, with everything about a command when it is opened, and the filter. The filter also searches what is folded, so that nothing can hide there.
 - 2026-12-27: Fixed two causes of tests that sometimes failed on a busy machine. Opening a session could report it as in use while something only looked at it, which could also happen to users. And some tests ended the recorder or its helper before the expected command was in the log.
 - 2026-12-27: M3 step 3: the review screen, in `recorder` itself instead of a crate of its own, as in the M3 plan. New keys: Left and Right for long lines, Page Up, Page Down, Home and End. The tests run it in a simulated terminal and found that `crossterm` can lose track of a key when the window changes its size; `architecture.md` has the details.
