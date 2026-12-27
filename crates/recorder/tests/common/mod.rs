@@ -32,6 +32,11 @@ impl Sandbox {
         let project = root.join(project);
         fs::create_dir_all(&project).unwrap();
         fs::write(project.join("old.txt"), "old\n").unwrap();
+        // Git's background work could still change files after a test has listed
+        // them.
+        fs::create_dir_all(root.join("home")).unwrap();
+        let settings = "[maintenance]\n\tauto = false\n";
+        fs::write(root.join("home/.gitconfig"), settings).unwrap();
         Self { root, project }
     }
 

@@ -167,9 +167,7 @@ fn the_project_becomes_what_the_agent_saw() {
 fn a_repository_is_intact_and_sessions_follow_each_other() {
     let sandbox = Sandbox::new("repository");
     write(&sandbox, &["src/a", "src/b", "docs/c"]);
-    // Without background work, which could still change files after the agent has
-    // listed them.
-    let git = "git -c user.name=t -c user.email=t@example.invalid -c maintenance.auto=false";
+    let git = "git -c user.name=t -c user.email=t@example.invalid";
     keep_exactly(
         &sandbox,
         &format!("git init -q -b main; git add -A; {git} commit -q -m one"),
