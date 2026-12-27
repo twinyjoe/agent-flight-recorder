@@ -6,6 +6,7 @@ use std::os::unix::ffi::OsStrExt;
 use std::path::Path;
 
 use nix::sys::signal::Signal;
+use recorder_core::claude::{self, Split};
 use recorder_core::display;
 use recorder_core::history::{Entry, Outcome, commands};
 use recorder_core::log::{Command, Log};
@@ -18,34 +19,60 @@ const DEPTH_MAX: usize = 20;
 /// Says in one line how many commands there were.
 pub fn summary(log: &Log, id: &str) -> String {
     let entries = commands(log);
-    let failed = entries.iter().filter(|e| e.result.is_failure()).count();
-    let mut text = match entries.len() {
-        1 => "1 command".to_owned(),
-        count => format!("{} commands", number(count as u64)),
+    let everything = (count(entries.len(), "command"), failures(&entries));
+    let (mut text, failures) = match claude::split(entries) {
+        Some(Split { by_claude, .. }) => {
+            let own = by_claude.iter().filter(|entry| entry.depth == 0).count();
+            let mut text = format!("{} from Claude", count(own, "command"));
+            if by_claude.len() > own {
+                let programs = count(by_claude.len() - own, "program");
+                text.push_str(&format!(" started {programs}"));
+            }
+            (text, failures(&by_claude))
+        }
+        None => everything,
     };
-    if failed > 0 {
-        text.push_str(&format!(", {} ended with an error", number(failed as u64)));
-    }
+    text.push_str(&failures);
     if is_incomplete(log) {
         text.push_str(". The list is incomplete");
     }
     format!("{text}. See `recorder commands {id}`.")
 }
 
+fn count(count: usize, word: &str) -> String {
+    let ending = if count == 1 { "" } else { "s" };
+    format!("{} {word}{ending}", number(count as u64))
+}
+
+fn failures(entries: &[Entry]) -> String {
+    match entries.iter().filter(|e| e.result.is_failure()).count() {
+        0 => String::new(),
+        failed => format!(", {} ended with an error", number(failed as u64)),
+    }
+}
+
 fn is_incomplete(log: &Log) -> bool {
     log.lost != Some(Default::default())
 }
 
-/// Lists all commands. With `limit`, long ones are cut to that many characters.
-pub fn print(
-    out: &mut impl Write,
-    log: &Log,
-    project: &Path,
-    running: bool,
-    limit: Option<usize>,
-) -> io::Result<()> {
+/// How to list the commands of a session.
+pub struct Options<'a> {
+    pub id: &'a str,
+    pub project: &'a Path,
+    pub running: bool,
+    /// Also list what Claude Code ran for itself, and the scripts that it puts
+    /// around Claude's commands.
+    pub all: bool,
+    /// Cut long commands to that many characters.
+    pub limit: Option<usize>,
+}
+
+/// Lists Claude's commands and what they started, or all commands if Claude's
+/// cannot be told apart.
+pub fn print(out: &mut impl Write, log: &Log, options: &Options) -> io::Result<()> {
+    let Options { id, project, .. } = *options;
     match log.lost {
-        _ if running => writeln!(out, "The session is still running.")?,
+        _ if options.running => writeln!(out, "The session is still running.")?,
         None => writeln!(
             out,
             "The list is incomplete: recording ended before the session did."
@@ -63,16 +90,40 @@ pub fn print(
         "{:>8}  {:<9}  {:>7}  COMMAND",
         "TIME", "RESULT", "LASTED"
     )?;
-    for entry in commands(log) {
+    let mut entries = commands(log);
+    let mut other = None;
+    if !options.all
+        && let Some(split) = claude::split(entries.clone())
+    {
+        entries = split.by_claude;
+        other = Some(split.other);
+    }
+    for entry in entries {
         let Entry { command, depth, .. } = entry;
         let indent = "  ".repeat(depth.min(DEPTH_MAX));
         let lasted = entry.lasted.map(duration).unwrap_or_default();
+        let written = match other {
+            Some(_) if depth == 0 => claude::written(command),
+            _ => None,
+        };
+        let text = match written {
+            Some(text) => with_notes(vec![display::escape(&text)], command, project),
+            None => describe(command, project),
+        };
         writeln!(
             out,
             "{:>8}  {:<9}  {lasted:>7}  {indent}{}",
             clock(command.time),
             result(entry.result),
-            cut(describe(command, project), limit)
+            cut(text, options.limit)
+        )?;
+    }
+    if let Some(other) = other {
+        writeln!(
+            out,
+            "Claude Code itself ran {}{}. See everything with `recorder commands --all {id}`.",
+            count(other.len(), "more command"),
+            failures(&other)
         )?;
     }
     Ok(())
@@ -98,6 +149,11 @@ fn describe(command: &Command, project: &Path) -> String {
     if !command.args.iter().any(|arg| name(&arg.0) == file) {
         text.insert(0, format!("[{}]", quoted(&command.file.0)));
     }
+    with_notes(text, command, project)
+}
+
+/// Adds what is missing from a command, and its folder if it is not the project.
+fn with_notes(mut text: Vec<String>, command: &Command, project: &Path) -> String {
     if command.args_cut || command.file_cut {
         text.push("... (cut)".into());
     }

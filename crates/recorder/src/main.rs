@@ -53,6 +53,9 @@ enum Command {
     },
     /// List the commands that a session ran
     Commands {
+        /// Also list what Claude Code runs for itself, and the scripts around Claude's commands
+        #[arg(long)]
+        all: bool,
         /// The session ID. Without it, the newest session
         id: Option<String>,
     },
@@ -69,8 +72,8 @@ fn main() -> ExitCode {
         Command::Review { id } => {
             report::ignore_closed_pipe(review(id)).map(|()| ExitCode::SUCCESS)
         }
-        Command::Commands { id } => {
-            report::ignore_closed_pipe(list_commands(id)).map(|()| ExitCode::SUCCESS)
+        Command::Commands { all, id } => {
+            report::ignore_closed_pipe(list_commands(id, all)).map(|()| ExitCode::SUCCESS)
         }
     };
     result.unwrap_or_else(|error| {
@@ -383,7 +386,7 @@ fn summarize_commands(session: &Session) -> Option<String> {
     }
 }
 
-fn list_commands(id: Option<String>) -> anyhow::Result<()> {
+fn list_commands(id: Option<String>, all: bool) -> anyhow::Result<()> {
     let store = Store::open(&Store::default_root()?)?;
     let id = match id {
         Some(id) => id,
@@ -405,10 +408,14 @@ fn list_commands(id: Option<String>) -> anyhow::Result<()> {
     )?;
     match log {
         Some(log) => {
-            let running = session.state() == State::Running;
-            let limit = io::stdout().is_terminal().then_some(COMMAND_LENGTH);
-            let project = Path::new(&session.meta.project.0);
-            commands::print(&mut out, &log, project, running, limit)?;
+            let options = commands::Options {
+                id: &id,
+                project: Path::new(&session.meta.project.0),
+                running: session.state() == State::Running,
+                all,
+                limit: io::stdout().is_terminal().then_some(COMMAND_LENGTH),
+            };
+            commands::print(&mut out, &log, &options)?;
         }
         None => writeln!(out, "Its commands were not recorded.")?,
     }

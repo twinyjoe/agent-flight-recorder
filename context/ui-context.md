@@ -15,7 +15,7 @@ The whole interface is a terminal. **[A]** marks an assumption.
 | `recorder run [--no-commands] <command> [args]` | Record a session, then review it. With the option, only file changes |
 | `recorder list` **[A]** | List sessions and their state |
 | `recorder review [id]` **[A]** | Reopen a pending session, or read a finished one |
-| `recorder commands [id]` | List the commands of a session, by default the newest. Works while it runs |
+| `recorder commands [--all] [id]` | List the commands of a session, by default the newest. Works while it runs. With the option, also what Claude Code ran for itself |
 
 `list` and `review` are not in the brief. They are needed so that a pending session can be reached after a crash or a quit.
 
@@ -88,6 +88,19 @@ Session 7f3a, 14 min ago, in ~/code/shop
 - The working directory is shown when it is not the project.
 - A name in brackets is the real program, when the command calls itself something else.
 - On a terminal, commands are cut after 200 characters. Elsewhere they are complete.
+
+**Claude's commands first (M3).** Claude Code starts many programs for itself, and puts each command from Claude's Bash tool into a long script. So if `recorder` recognises such scripts, the list has only Claude's commands, without the script, each followed by the programs that it started. A last line counts the rest:
+
+```text
+    1:03  ok           0.2 s  ./check.sh; echo "exit=$?"
+    1:03  exit 1       0.2 s    /bin/sh ./check.sh
+    1:18  ok           0.0 s  (cd tests && ls -la | head -3); false; echo done
+    1:18  ok           0.0 s    ls -la (in tests)
+    1:18  ok           0.0 s    head -3 (in tests)
+Claude Code itself ran 79 more commands, 13 ended with an error. See everything with `recorder commands --all 7f3a`.
+```
+
+The line after a run counts the same way: "6 commands from Claude started 19 programs, 3 ended with an error." With `--all`, or if no such script is found, the list has every command.
 
 ## Keys **[A]**
 

@@ -6,7 +6,7 @@ use std::collections::HashMap;
 use crate::log::{Command, Log, Record};
 
 /// One command of a session.
-#[derive(Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Entry<'a> {
     pub command: &'a Command,
     /// How many commands are above this one.

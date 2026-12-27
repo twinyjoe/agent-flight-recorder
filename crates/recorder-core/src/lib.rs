@@ -1,6 +1,7 @@
 //! Everything `recorder` does apart from its user interface.
 
 pub mod changes;
+pub mod claude;
 mod commands;
 pub mod display;
 mod error;

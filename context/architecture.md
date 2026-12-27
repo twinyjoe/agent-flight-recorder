@@ -151,6 +151,17 @@ Delete the session's upper and work directories. The project is not touched. The
 - Without an `end` line, the log is incomplete: the helper or `recorder` ended too early, or the disk was full. After a failed write, nothing more is written, because a gap in the middle would go unnoticed.
 - `records_commands` in `meta.json` says whether there is a log. Sessions from before M2 lack that field and have none.
 
+### Claude's commands
+
+`claude.rs` separates what Claude ran from what Claude Code ran for itself, only for display. The log always has everything. Checked with Claude Code 2.1.358:
+
+- Its Bash tool starts `<shell> -c "source .../shell-snapshots/snapshot-... && ... && eval '<command>' < /dev/null && pwd -P >| ..."`. The redirection is not always there. Pipes, heredocs and several lines look the same.
+- A command counts as Claude's if its script begins by loading a snapshot, or contains such an `eval` followed by `pwd -P`. One of the two is enough, so that a small change in Claude Code does not put Claude's commands among the others. If the text between cannot be read, the whole script is shown.
+- Everything else counts as Claude Code's own: `git` checks, but also hooks, MCP servers and a sandbox around a command. So does the call with which it tests its replacement for `rm` before each command, unless that call started something.
+- If nothing is recognised, all commands are listed.
+
+An agent could disguise a command as one of the others. It is still counted there, and `--all` shows it.
+
 ### Load test
 
 `recorder run` on Joe's machine, 2026-12-27, release build. Nothing was lost, and every command was in the log exactly once.

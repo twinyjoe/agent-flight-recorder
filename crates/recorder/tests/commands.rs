@@ -215,6 +215,55 @@ fn the_commands_are_listed_below_the_one_that_started_them() {
 }
 
 #[test]
+fn what_claude_code_runs_for_itself_is_only_counted() {
+    let Some(sandbox) = sandbox("claude") else {
+        return;
+    };
+    let script = "source /x/shell-snapshots/snapshot-bash-x.sh 2>/dev/null || true && eval \
+                  'mkdir s; (cd s; /bin/false '\"'\"'a b'\"'\"'); :' < /dev/null && pwd -P >| /dev/null";
+    let output = agent(&sandbox, "/bin/false; bash -c \"$SCRIPT\"; /bin/true")
+        .env("SCRIPT", script)
+        .output()
+        .unwrap();
+    let id = sandbox.sessions()[0].id.clone();
+    let summary = format!(
+        "1 command from Claude started 2 programs, 1 ended with an error. See `recorder commands \
+         {id}`."
+    );
+    let messages = text(&output.stderr);
+    assert!(
+        messages.contains(&format!("has ended. {summary}\n")),
+        "{messages}"
+    );
+    assert!(listed(&sandbox, &["review"]).contains(&summary));
+
+    let short = listed(&sandbox, &["commands"]);
+    let lines: Vec<_> = short.lines().skip(2).collect();
+    let shown: Vec<_> = lines[..3]
+        .iter()
+        .map(|line| (line[10..19].trim(), &line[30..]))
+        .collect();
+    let expected = [
+        ("ok", "mkdir s; (cd s; /bin/false 'a b'); :"),
+        ("ok", "  mkdir s"),
+        ("exit 1", "  /bin/false 'a b' (in s)"),
+    ];
+    assert_eq!(shown, expected, "{short}");
+    let rest = format!(
+        "Claude Code itself ran 3 more commands, 1 ended with an error. See everything with \
+         `recorder commands --all {id}`."
+    );
+    assert_eq!(lines[3..], [rest]);
+
+    let all = listed(&sandbox, &["commands", "--all", &id]);
+    assert_eq!(all.lines().count(), 2 + 6, "{all}");
+    assert!(
+        all.contains("shell-snapshots") && !all.contains("Claude Code itself"),
+        "{all}"
+    );
+}
+
+#[test]
 fn a_running_session_can_be_looked_at() {
     let Some(sandbox) = sandbox("running") else {
         return;
