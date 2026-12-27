@@ -151,6 +151,17 @@ Delete the session's upper and work directories. The project is not touched. The
 - Without an `end` line, the log is incomplete: the helper or `recorder` ended too early, or the disk was full. After a failed write, nothing more is written, because a gap in the middle would go unnoticed.
 - `records_commands` in `meta.json` says whether there is a log. Sessions from before M2 lack that field and have none.
 
+### Load test
+
+`recorder run` on Joe's machine, 2026-12-27, release build. Nothing was lost, and every command was in the log exactly once.
+
+| Test | Commands | Files only | With commands | Log |
+|---|---|---|---|---|
+| 20,000 short commands, 16 at a time | 20,003 | 13.8 s | 15.0 s | 5.9 MB |
+| `make -j16`, 1,200 C files | 3,602 | 20.1 s | 21.4 s | 1.6 MB |
+
+One run each, so the times are only a rough guide.
+
 ### M0 eBPF spike
 
 `spikes/exec/`, run on 2026-12-26 on Joe's machine (kernel 6.8) with `aya` 0.16.0 and `aya-ebpf` 0.3.0. `spikes/exec/check.py` repeats it.

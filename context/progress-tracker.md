@@ -4,7 +4,7 @@ Last updated: 2026-12-27
 
 ## Now
 
-**Phase:** M0 is done: every spike works on Joe's machine. Joe builds locally with Claude Code on the Linux Lite machine. M1, file capture, is done too. Next: M2, the command log. The approved plan is in [m2-plan.md](m2-plan.md). Steps 1 to 4 are done: `recorder run` records commands through the installed helper, and `recorder commands` lists them. Next: step 5, the load test and a real session.
+**Phase:** M0 is done: every spike works on Joe's machine. Joe builds locally with Claude Code on the Linux Lite machine. M1, file capture, is done too. Next: M2, the command log. The approved plan is in [m2-plan.md](m2-plan.md). Steps 1 to 4 are done: `recorder run` records commands through the installed helper, and `recorder commands` lists them. The load test lost nothing. Next: the real session of step 5.
 
 - [x] Check existing tools: [comparison](https://claude.ai/artifact/WUW94ai5mh3TxZhp5VF8ES)
 - [x] Joe chose the direction: keep the original plan
@@ -40,7 +40,8 @@ Each one is small and throwaway. Its result goes into `architecture.md`.
 - [x] Exec and exit events in `events.jsonl`, with a lost-event count
 - [x] Install step for capabilities
 - [x] `recorder commands`, and a line with the number of commands after a run
-- [ ] Load test, and a real Claude Code session with its commands recorded
+- [x] Load test: 20,000 short commands and a parallel build, nothing lost
+- [ ] A real Claude Code session with its commands recorded
 
 ## M3: review screen (completes the MVP)
 
