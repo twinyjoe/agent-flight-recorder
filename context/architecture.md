@@ -267,7 +267,7 @@ upper/  work/   overlay directories, removed after keep or discard
 journal.jsonl   progress of a keep
 ```
 
-A session ID is four hexadecimal digits. A session is prepared under a hidden name and renamed when complete, so others never see it half finished. `meta.json` is replaced in one step and flushed, so a crash leaves the old or the new version. The captured files are flushed before a session becomes `pending`, because a power loss could otherwise leave empty files in a session that looks complete. If the computer restarted before that, `recorder review` says so. A path or argument that is not UTF-8 is stored as `{"bytes": [...]}`.
+Listing sessions takes each lock for a moment, so `recorder` tries for half a second before it reports a session as in use. A session ID is four hexadecimal digits. A session is prepared under a hidden name and renamed when complete, so others never see it half finished. `meta.json` is replaced in one step and flushed, so a crash leaves the old or the new version. The captured files are flushed before a session becomes `pending`, because a power loss could otherwise leave empty files in a session that looks complete. If the computer restarted before that, `recorder review` says so. A path or argument that is not UTF-8 is stored as `{"bytes": [...]}`.
 
 Session states: `running`, `pending` (awaiting a choice), `applying`, `kept`, `discarded`. A `running` session with no live process is treated as `pending`. An `applying` session goes back to `pending` when its keep is undone.
 

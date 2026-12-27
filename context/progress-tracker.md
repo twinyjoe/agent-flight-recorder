@@ -96,6 +96,7 @@ Joe confirmed the four main ones on 2026-12-26; they are under Decisions. These 
 
 ## Log
 
+- 2026-12-27: Fixed two causes of tests that sometimes failed on a busy machine. Opening a session could report it as in use while something only looked at it, which could also happen to users. And some tests ended the recorder or its helper before the expected command was in the log.
 - 2026-12-27: M3 step 3: the review screen, in `recorder` itself instead of a crate of its own, as in the M3 plan. New keys: Left and Right for long lines, Page Up, Page Down, Home and End. The tests run it in a simulated terminal and found that `crossterm` can lose track of a key when the window changes its size; `architecture.md` has the details.
 - 2026-12-27: M3 step 2: diffs, with `similar` 3.3.0. More invisible characters are now shown as codes everywhere, such as the soft hyphen and the "tag" characters that can hide a message.
 - 2026-12-27: M3 step 1: Claude's commands are recognised and shown without Claude Code's script around them. The real M2 session is now 25 rows instead of 104.

@@ -6,7 +6,8 @@ use std::fs::{self, DirBuilder, File, OpenOptions, TryLockError};
 use std::io::{self, Read, Write};
 use std::os::unix::fs::{DirBuilderExt, MetadataExt, OpenOptionsExt, PermissionsExt};
 use std::path::{Path, PathBuf};
-use std::time::{Duration, SystemTime};
+use std::thread;
+use std::time::{Duration, Instant, SystemTime};
 
 use nix::errno::Errno;
 use nix::sys::signal::kill;
@@ -24,6 +25,8 @@ pub const FORMAT_VERSION: u32 = 1;
 const META: &str = "meta.json";
 const META_TEMPORARY: &str = "meta.json.new";
 const LOCK: &str = "lock";
+/// Another recorder that works on a session holds its lock for longer.
+const LOCK_WAIT: Duration = Duration::from_millis(500);
 const UPPER: &str = "upper";
 const WORK: &str = "work";
 const SCRATCH: &str = "scratch";
@@ -599,11 +602,19 @@ fn random_id() -> Result<String> {
     Ok(format!("{:04x}", u16::from_ne_bytes(bytes)))
 }
 
+/// Waits a little if the lock is taken. `summary` takes it for a moment, and a
+/// program that is just being started holds a copy of all locks of its parent.
 fn lock_file(file: &File, id: &str, path: &Path) -> Result<()> {
-    match file.try_lock() {
-        Ok(()) => Ok(()),
-        Err(TryLockError::WouldBlock) => Err(Error::InUse(id.to_owned())),
-        Err(TryLockError::Error(e)) => Err(e).context("lock", path),
+    let start = Instant::now();
+    loop {
+        match file.try_lock() {
+            Ok(()) => return Ok(()),
+            Err(TryLockError::WouldBlock) if start.elapsed() < LOCK_WAIT => {
+                thread::sleep(Duration::from_millis(5));
+            }
+            Err(TryLockError::WouldBlock) => return Err(Error::InUse(id.to_owned())),
+            Err(TryLockError::Error(e)) => return Err(e).context("lock", path),
+        }
     }
 }
 
@@ -752,6 +763,23 @@ mod tests {
     }
 
     #[test]
+    fn a_short_look_at_a_session_does_not_block_it() {
+        let test = TestStore::new();
+        let session = test.create();
+        let (id, path) = (session.meta().id.clone(), session.dir().join(LOCK));
+        drop(session);
+        // As in `summary`, but longer.
+        let look = File::open(path).unwrap();
+        look.lock_shared().unwrap();
+        let looking = thread::spawn(move || {
+            thread::sleep(Duration::from_millis(50));
+            drop(look);
+        });
+        assert!(test.store.session(&id).is_ok());
+        looking.join().unwrap();
+    }
+
+    #[test]
     fn discarding_removes_the_changes_and_keeps_the_record() {
         let test = TestStore::new();
         let mut session = test.create();
@@ -808,7 +836,7 @@ mod tests {
     fn others_never_see_a_half_created_session() {
         let test = TestStore::new();
         let done = std::sync::atomic::AtomicBool::new(false);
-        std::thread::scope(|scope| {
+        thread::scope(|scope| {
             let reader = scope.spawn(|| {
                 let mut lists = 0;
                 while !done.load(Ordering::Relaxed) {

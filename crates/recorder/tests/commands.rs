@@ -50,11 +50,27 @@ fn wait_for_file(sandbox: &Sandbox, name: &str) {
     panic!("the agent did not create {name}");
 }
 
-/// The log of the newest session.
+/// The log of the newest session, which may still be running.
 fn log(sandbox: &Sandbox) -> Log {
     let id = &sandbox.sessions()[0].id;
-    let session = sandbox.store().session(id).unwrap();
-    session.log().unwrap().unwrap()
+    sandbox.store().log(id).unwrap().1.unwrap()
+}
+
+/// Waits until a command is in the log. That is a moment after it has started, so
+/// a file that it creates does not mean that it was recorded.
+fn wait_for_command(sandbox: &Sandbox, start: &str) {
+    let recorded = |id: &str| {
+        // The log itself is also written a moment after the session appears.
+        let log = sandbox.store().log(id).ok().and_then(|(_, log)| log);
+        log.is_some_and(|log| commands(&log).iter().any(|c| c.starts_with(start)))
+    };
+    for _ in 0..400 {
+        if sandbox.sessions().first().is_some_and(|s| recorded(&s.id)) {
+            return;
+        }
+        sleep(Duration::from_millis(25));
+    }
+    panic!("{start} was not recorded");
 }
 
 /// The arguments of every command, one line each.
@@ -272,7 +288,7 @@ fn a_running_session_can_be_looked_at() {
         .stdin(Stdio::piped())
         .spawn()
         .unwrap();
-    wait_for_file(&sandbox, "ready");
+    wait_for_command(&sandbox, "touch ready");
     let shown = listed(&sandbox, &["commands"]);
     assert!(shown.contains("The session is still running."), "{shown}");
     assert!(shown.contains("touch ready"), "{shown}");
@@ -330,15 +346,24 @@ fn keys_for_the_agent_do_not_reach_the_helper() {
 
 #[test]
 fn an_agent_that_stops_the_helper_is_reported_and_loses_no_files() {
-    let Some(sandbox) = sandbox("stopped-helper") else {
-        return;
-    };
     for script in [
-        "pkill -KILL -P $PPID recorder-bpf; sleep 0.2; echo new > new.txt; exit 3",
+        "helper=$(pgrep -P $PPID recorder-bpf); read line; kill -KILL $helper; \
+         sleep 0.2; echo new > new.txt; exit 3",
         // The process that is left then has to be noticed without the helper.
-        "pkill -KILL -P $PPID recorder-bpf; (sleep 0.3; echo x > new.txt) & exit 3",
+        "helper=$(pgrep -P $PPID recorder-bpf); read line; kill -KILL $helper; \
+         (sleep 0.3; echo x > new.txt) & exit 3",
     ] {
-        let output = agent(&sandbox, script).output().unwrap();
+        let Some(sandbox) = sandbox("stopped-helper") else {
+            return;
+        };
+        let mut child = agent(&sandbox, script)
+            .stdin(Stdio::piped())
+            .spawn()
+            .unwrap();
+        // Everything before the helper's end has to be in the log.
+        wait_for_command(&sandbox, "pgrep");
+        child.stdin.take().unwrap().write_all(b"\n").unwrap();
+        let output = child.wait_with_output().unwrap();
         let messages = text(&output.stderr);
         assert_eq!(output.status.code(), Some(3), "{messages}");
         assert!(messages.contains(INCOMPLETE), "{messages}");
@@ -356,6 +381,7 @@ fn the_helper_ends_with_a_killed_recorder() {
     };
     let script = "pgrep -P $PPID recorder-bpf > helper; touch ready; exec sleep 3";
     let mut child = agent(&sandbox, script).spawn().unwrap();
+    wait_for_command(&sandbox, "touch ready");
     wait_for_file(&sandbox, "ready");
     let helper = fs::read_to_string(sandbox.upper().join("helper")).unwrap();
     let helper = Path::new("/proc").join(helper.trim());
