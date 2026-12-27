@@ -4,7 +4,7 @@ Last updated: 2026-12-27
 
 ## Now
 
-**Phase:** M0 is done: every spike works on Joe's machine. Joe builds locally with Claude Code on the Linux Lite machine. M1, file capture, and M2, the command log, are done too. Next: M3, the review screen, which completes the MVP. The approved plan is in [m3-plan.md](m3-plan.md). Step 1 is done: `recorder commands` shows Claude's own commands first. Step 2 is done: `diff.rs` prepares the diffs. Step 3 is done: the review screen with files, diffs, keep and discard. Next: step 4, the commands view and the remaining states.
+**Phase:** M0 is done: every spike works on Joe's machine. Joe builds locally with Claude Code on the Linux Lite machine. M1, file capture, and M2, the command log, are done too. Next: M3, the review screen, which completes the MVP. The approved plan is in [m3-plan.md](m3-plan.md). Step 1 is done: `recorder commands` shows Claude's own commands first. Step 2 is done: `diff.rs` prepares the diffs. Step 3 is done: the review screen with files, diffs, keep and discard. Step 4 is done: the commands view, the filter and the remaining states. Next: step 5, a real session, for which Joe is needed.
 
 - [x] Check existing tools: [comparison](https://claude.ai/artifact/WUW94ai5mh3TxZhp5VF8ES)
 - [x] Joe chose the direction: keep the original plan
@@ -48,9 +48,9 @@ Each one is small and throwaway. Its result goes into `architecture.md`.
 - [x] Claude's own commands first, Claude Code's housekeeping only counted, `recorder commands --all`
 - [x] Diffs: text, binary, large and unreadable files, links, line endings
 - [x] Files view with diff
-- [ ] Commands view
+- [x] Commands view
 - [x] Keep, discard and decide later
-- [ ] Every state listed in `ui-context.md`
+- [x] Every state listed in `ui-context.md`
 - [ ] A full real session meets "Done when" in `project-overview.md`
 
 ## Later
@@ -96,6 +96,7 @@ Joe confirmed the four main ones on 2026-12-26; they are under Decisions. These 
 
 ## Log
 
+- 2026-12-27: M3 step 4: the commands view, with everything about a command when it is opened, and the filter. The filter also searches what is folded, so that nothing can hide there.
 - 2026-12-27: Fixed two causes of tests that sometimes failed on a busy machine. Opening a session could report it as in use while something only looked at it, which could also happen to users. And some tests ended the recorder or its helper before the expected command was in the log.
 - 2026-12-27: M3 step 3: the review screen, in `recorder` itself instead of a crate of its own, as in the M3 plan. New keys: Left and Right for long lines, Page Up, Page Down, Home and End. The tests run it in a simulated terminal and found that `crossterm` can lose track of a key when the window changes its size; `architecture.md` has the details.
 - 2026-12-27: M3 step 2: diffs, with `similar` 3.3.0. More invisible characters are now shown as codes everywhere, such as the soft hyphen and the "tag" characters that can hide a message.

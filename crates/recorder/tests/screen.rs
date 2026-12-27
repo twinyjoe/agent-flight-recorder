@@ -481,3 +481,62 @@ fn only_a_review_needs_the_terminal_for_its_output() {
     window.finish();
     assert_eq!(state(&sandbox), State::Pending);
 }
+
+#[test]
+fn commands_can_be_read_and_filtered() {
+    let sandbox = Sandbox::new("screen-commands");
+    sandbox.run(AGENT[3]);
+    // As if they had been recorded, which needs the helper.
+    let session = sandbox.upper().parent().unwrap().to_owned();
+    let path = session.join("meta.json");
+    let mut meta: serde_json::Value = serde_json::from_slice(&fs::read(&path).unwrap()).unwrap();
+    meta["records_commands"] = true.into();
+    fs::write(&path, meta.to_string()).unwrap();
+    let log = r#"{"type":"start","format_version":1,"at":{"seconds":1798358400,"nanoseconds":0}}
+{"type":"exec","time":1000000000,"pid":10,"parent":9,"file":"/bin/sh","args":["sh","-c","make; make test"],"cwd":"/tmp"}
+{"type":"fork","time":2000000000,"pid":11,"parent":10}
+{"type":"exec","time":2000000000,"pid":11,"parent":10,"file":"/bin/make","args":["make","test"],"cwd":"/tmp"}
+{"type":"exit","time":3000000000,"pid":11,"code":2}
+"#;
+    fs::write(session.join("events.jsonl"), log).unwrap();
+
+    let mut window = Window::open(&sandbox, &["review"]);
+    window.wait_for_screen();
+    window.wait_for("2 commands, 1 ended with an error");
+    let missing = "The list of commands is incomplete: recording ended before the session did.";
+    assert!(window.shown().contains(missing), "{}", window.shown());
+    window.press("\t");
+    window.wait_for("0:02  exit 2       1.0 s    make test (in /tmp)");
+    window.press("/TEST\r");
+    window.wait_for("2 of 2 match");
+    window.press("\x1b[B\r");
+    window.wait_for("Process: 11, started by 10");
+    window.press("\t");
+    window.wait_for("1 + x");
+    // A letter of the filter decides nothing, and Ctrl-C still leaves.
+    window.press("/kd");
+    window.wait_for("No file fits the filter.");
+    window.press("\x03");
+    assert_eq!(window.finish().0.code(), Some(0));
+    assert_eq!(state(&sandbox), State::Pending);
+}
+
+#[test]
+fn a_conflict_is_explained_after_the_screen_has_closed() {
+    let sandbox = Sandbox::new("screen-conflict");
+    sandbox.run(AGENT[3]);
+    fs::write(sandbox.project.join("old.txt"), "mine\n").unwrap();
+    let before = snapshot(&sandbox.project);
+    let mut window = Window::open(&sandbox, &["review"]);
+    window.wait_for_screen();
+    window.press("kkeep\r");
+    let (_, text) = window.finish();
+    assert!(
+        text.contains("These also changed outside the session."),
+        "{text}"
+    );
+    assert!(text.contains("  old.txt\n"), "{text}");
+    assert!(text.contains("nothing was kept"), "{text}");
+    assert_eq!(state(&sandbox), State::Pending);
+    assert_eq!(before, snapshot(&sandbox.project));
+}

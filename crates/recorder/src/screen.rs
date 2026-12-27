@@ -19,6 +19,7 @@ use ratatui::crossterm::{self, event};
 use recorder_core::changes::ChangeList;
 use recorder_core::summary::Row;
 
+use crate::commands;
 use detail::Done;
 use terminal::{Input, Open, PanicHook};
 use view::{HEIGHT_MIN, View, WIDTH_MIN};
@@ -39,8 +40,8 @@ pub struct Subject<'a> {
     pub lasted: Option<Duration>,
     /// How many files changed.
     pub files: String,
-    /// How many commands there were.
-    pub commands: String,
+    /// The commands, or in a few words why there are none.
+    pub commands: Result<commands::List<'a>, &'static str>,
     /// What the user has to know before deciding, the most important first.
     pub notices: Vec<String>,
     pub rows: &'a [Row<'a>],

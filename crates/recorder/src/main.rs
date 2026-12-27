@@ -292,17 +292,19 @@ fn show_screen(
             display::path(first)
         ));
     }
-    let commands = match session.log() {
+    let old = Path::new(&meta.project.0);
+    let log = session.log();
+    let commands = match &log {
         Ok(Some(log)) => {
-            if commands::is_incomplete(&log) {
-                notices.push("The list of commands is incomplete.".into());
+            if let Some(missing) = commands::missing(log) {
+                notices.push(format!("The list of commands is incomplete: {missing}."));
             }
-            commands::total(&log)
+            Ok(commands::List::new(log, old, false))
         }
-        Ok(None) => "commands not recorded".into(),
-        Err(_) => {
-            notices.push("The commands could not be read.".into());
-            "commands unknown".into()
+        Ok(None) => Err("commands not recorded"),
+        Err(error) => {
+            notices.push(format!("The commands could not be read: {error}."));
+            Err("commands unknown")
         }
     };
     let command: Vec<String> = meta
@@ -320,7 +322,7 @@ fn show_screen(
         notices,
         rows,
         list,
-        old: Path::new(&meta.project.0),
+        old,
         new: &session.upper(),
     })
 }

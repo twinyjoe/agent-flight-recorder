@@ -2,7 +2,6 @@
 //! files, so that tests can draw into memory.
 
 use std::collections::HashMap;
-use std::ops::Range;
 
 use ratatui::Frame;
 use ratatui::crossterm::event::{KeyCode, KeyEvent, KeyModifiers};
@@ -12,10 +11,13 @@ use ratatui::text::{Line, Span};
 use ratatui::widgets::{Block, Clear, Paragraph};
 use recorder_core::changes::Kind;
 use recorder_core::diff::LineKind;
+use recorder_core::display;
+use recorder_core::history::Entry;
+use recorder_core::summary::Row;
 
 use super::detail::{self, Detail, Done, Wanted};
 use super::{Answer, Subject};
-use crate::commands::duration;
+use crate::commands::{DEPTH_MAX, HEADING, columns, duration};
 use crate::report::{self, Label, letter, number};
 
 /// A smaller window cannot show the question.
@@ -27,30 +29,108 @@ const WIDTH_BOTH: u16 = 100;
 const STEP: usize = 10;
 /// Longer than both words.
 const TYPED_MAX: usize = 20;
+const FILTER_MAX: usize = 100;
 
 pub struct View<'a> {
     subject: &'a Subject<'a>,
     colours: bool,
-    selected: usize,
-    /// The first row in the window.
-    first: usize,
-    /// Whether the user has opened the selected row, so that the keys move there.
-    opened: bool,
-    /// With the row that it belongs to, which may not be the selected one.
-    detail: Option<(usize, Detail)>,
-    /// The first line and column of the detail in the window.
-    top: usize,
-    left: usize,
-    /// The rows that were read, and their lines if they have any.
-    counts: HashMap<usize, Option<(usize, usize)>>,
+    /// How many commands there were, in many and in few words.
+    commands: [String; 2],
+    tab: Tab,
+    files: List,
+    /// First Claude's commands, then a row for all others, then the others.
+    runs: List,
+    /// Whether the commands that Claude Code ran for itself are listed.
+    unfolded: bool,
+    /// Whether the user is typing a filter.
+    filtering: bool,
     question: Option<Question>,
+    /// Of a file, with the row that it belongs to, which may not be the selected
+    /// one.
+    detail: Option<(usize, Detail)>,
+    /// Of a command, with its row and the width that it was prepared for.
+    command: Option<((usize, usize), Detail)>,
+    /// The files that were read, and their lines if they have any.
+    counts: HashMap<usize, Option<(usize, usize)>>,
 
     // Known since the last drawing.
-    list_height: usize,
     detail_height: usize,
     /// Whether some line in the window goes on to the right.
     more_right: bool,
     too_small: bool,
+}
+
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Tab {
+    Files,
+    Commands,
+}
+
+/// What the user sees of all rows of a tab.
+#[derive(Default)]
+struct List {
+    /// The rows that fit the filter, in order.
+    rows: Vec<usize>,
+    filter: String,
+    /// These two are places in `rows`. The second is the first in the window.
+    selected: usize,
+    first: usize,
+    /// Whether the user has opened the selected row, so that the keys move there.
+    opened: bool,
+    /// The first line and column of its detail in the window.
+    top: usize,
+    left: usize,
+    /// Known since the last drawing.
+    height: usize,
+}
+
+impl List {
+    fn row(&self) -> Option<usize> {
+        self.rows.get(self.selected).copied()
+    }
+
+    fn select(&mut self, place: usize) {
+        let place = place.min(self.rows.len().saturating_sub(1));
+        if place != self.selected {
+            self.selected = place;
+            (self.top, self.left) = (0, 0);
+        }
+    }
+
+    /// Shows other rows. The same one stays selected, or else the next one.
+    fn show(&mut self, rows: Vec<usize>) {
+        let before = self.row();
+        self.rows = rows;
+        let place = self.rows.partition_point(|row| Some(*row) < before);
+        self.selected = place.min(self.rows.len().saturating_sub(1));
+        if self.row() != before {
+            (self.top, self.left) = (0, 0);
+        }
+    }
+
+    /// The rows in the window. Moves it so that the selected one is there, and no
+    /// empty lines are at the end.
+    fn window(&mut self, height: usize) -> &[usize] {
+        self.height = height;
+        self.first = self
+            .first
+            .max((self.selected + 1).saturating_sub(height))
+            .min(self.selected)
+            .min(self.rows.len().saturating_sub(height));
+        self.visible()
+    }
+
+    fn visible(&self) -> &[usize] {
+        let end = self.rows.len().min(self.first + self.height);
+        &self.rows[self.first.min(end)..end]
+    }
+}
+
+/// A row of the commands.
+enum Run<'e> {
+    Command(&'e Entry<'e>),
+    /// Stands for everything that Claude Code ran for itself.
+    Others,
 }
 
 struct Question {
@@ -63,55 +143,158 @@ struct Question {
 
 impl<'a> View<'a> {
     pub fn new(subject: &'a Subject<'a>, colours: bool) -> Self {
-        Self {
+        let commands = match &subject.commands {
+            Ok(list) => [list.summary(), list.total()],
+            Err(reason) => [(*reason).to_owned(), (*reason).to_owned()],
+        };
+        let mut view = Self {
             subject,
             colours,
-            selected: 0,
-            first: 0,
-            opened: false,
-            detail: None,
-            top: 0,
-            left: 0,
-            counts: HashMap::new(),
+            commands,
+            tab: Tab::Files,
+            files: List::default(),
+            runs: List::default(),
+            unfolded: false,
+            filtering: false,
             question: None,
-            list_height: 0,
+            detail: None,
+            command: None,
+            counts: HashMap::new(),
             detail_height: 0,
             more_right: false,
             too_small: false,
+        };
+        view.files.show(view.matching_files());
+        view.runs.show(view.matching_runs());
+        view
+    }
+
+    fn list(&self) -> &List {
+        match self.tab {
+            Tab::Files => &self.files,
+            Tab::Commands => &self.runs,
+        }
+    }
+
+    fn list_mut(&mut self) -> &mut List {
+        match self.tab {
+            Tab::Files => &mut self.files,
+            Tab::Commands => &mut self.runs,
         }
     }
 
     pub fn wanted(&self) -> Wanted {
+        let visible = match self.tab {
+            Tab::Files => self.files.visible().to_vec(),
+            Tab::Commands => Vec::new(),
+        };
         Wanted {
-            detail: self.is_opening().then_some(self.selected),
-            visible: self.visible(),
+            detail: self.files.row().filter(|_| self.is_opening()),
+            visible,
         }
     }
 
-    /// Whether the selected row's detail is not there yet.
+    /// Whether the detail of the selected file is not there yet.
     pub fn is_opening(&self) -> bool {
-        !self.subject.rows.is_empty() && self.shown_detail().is_none()
+        self.tab == Tab::Files && self.files.row().is_some() && self.shown_detail().is_none()
     }
 
     pub fn is_reading(&self) -> bool {
-        self.is_opening() || self.visible().any(|row| !self.counts.contains_key(&row))
+        let uncounted = |row| !self.counts.contains_key(row);
+        self.is_opening() || (self.tab == Tab::Files && self.files.visible().iter().any(uncounted))
     }
 
     pub fn receive(&mut self, Done { row, detail }: Done) {
         self.counts.insert(row, detail.counts);
-        if row == self.selected {
+        if Some(row) == self.files.row() {
             self.detail = Some((row, detail));
         }
     }
 
     fn shown_detail(&self) -> Option<&Detail> {
-        let (row, detail) = self.detail.as_ref()?;
-        (*row == self.selected).then_some(detail)
+        let selected = self.list().row()?;
+        let (row, detail) = match self.tab {
+            Tab::Files => self.detail.as_ref().map(|(row, detail)| (*row, detail))?,
+            Tab::Commands => self.command.as_ref().map(|((row, _), d)| (*row, d))?,
+        };
+        (row == selected).then_some(detail)
     }
 
-    fn visible(&self) -> Range<usize> {
-        let end = self.subject.rows.len().min(self.first + self.list_height);
-        self.first.min(end)..end
+    fn run(&self, row: usize) -> Option<Run<'a>> {
+        let list = self.subject.commands.as_ref().ok()?;
+        if let Some(entry) = list.shown.get(row) {
+            return Some(Run::Command(entry));
+        }
+        let other = list.other.as_ref()?;
+        match row - list.shown.len() {
+            0 => Some(Run::Others),
+            place => other.get(place - 1).map(Run::Command),
+        }
+    }
+
+    /// The rows whose text contains the filter. A folder in one row also fits if
+    /// one of its files does.
+    fn matching_files(&self) -> Vec<usize> {
+        let rows = self.subject.rows;
+        let filter = Filter::new(&self.files.filter);
+        let fits = |row: &Row| {
+            let label = report::label(row);
+            filter.fits(&label.name) || filter.fits(&label.notes) || {
+                match row {
+                    Row::Change(_) => false,
+                    Row::Group { path, .. } => {
+                        let changes = &self.subject.list.changes;
+                        let start = changes.partition_point(|change| change.path < *path);
+                        let inside = changes[start..].iter();
+                        let mut inside = inside.take_while(|c| c.path.starts_with(path));
+                        inside.any(|change| filter.fits(&display::path(&change.path)))
+                    }
+                }
+            }
+        };
+        (0..rows.len())
+            .filter(|row| filter.is_empty() || fits(&rows[*row]))
+            .collect()
+    }
+
+    /// The same for commands. With a filter, those that Claude Code ran for itself
+    /// are looked at as well, even if they are folded.
+    fn matching_runs(&self) -> Vec<usize> {
+        let Ok(list) = &self.subject.commands else {
+            return Vec::new();
+        };
+        let filter = Filter::new(&self.runs.filter);
+        let fits = |entry: &Entry| filter.is_empty() || filter.fits(&list.describe(entry));
+        let own = list
+            .shown
+            .iter()
+            .enumerate()
+            .filter(|(_, entry)| fits(entry));
+        let mut rows: Vec<usize> = own.map(|(row, _)| row).collect();
+        if let Some(other) = &list.other {
+            let start = list.shown.len();
+            if filter.is_empty() {
+                rows.push(start);
+                if self.unfolded {
+                    rows.extend(start + 1..=start + other.len());
+                }
+            } else {
+                let other = other.iter().enumerate().filter(|(_, entry)| fits(entry));
+                let mut other = other.map(|(place, _)| start + 1 + place).peekable();
+                if other.peek().is_some() {
+                    rows.push(start);
+                }
+                rows.extend(other);
+            }
+        }
+        rows
+    }
+
+    fn update_rows(&mut self) {
+        match self.tab {
+            Tab::Files => self.files.show(self.matching_files()),
+            Tab::Commands => self.runs.show(self.matching_runs()),
+        }
     }
 
     /// Returns what the user decided, if that is what the key does.
@@ -131,33 +314,85 @@ impl<'a> View<'a> {
         if self.question.is_some() {
             return self.key_in_question(key.code);
         }
+        if self.filtering {
+            self.key_in_filter(key.code);
+            return None;
+        }
         let page = |height: usize| height.saturating_sub(1).max(1);
-        let (list_page, detail_page) = (page(self.list_height), page(self.detail_height));
-        match (key.code, self.opened) {
+        let detail_page = page(self.detail_height);
+        let more_right = self.more_right;
+        let list = self.list_mut();
+        let list_page = page(list.height);
+        let (selected, top) = (list.selected, list.top);
+        match (key.code, list.opened) {
             (KeyCode::Char('q'), _) => return Some(Answer::Later),
             (KeyCode::Char('k'), _) => self.ask(Answer::Keep, "keep"),
             (KeyCode::Char('d'), _) => self.ask(Answer::Discard, "discard"),
-            (KeyCode::Enter, false) => self.opened = !self.subject.rows.is_empty(),
-            (KeyCode::Esc, true) => self.opened = false,
+            (KeyCode::Tab | KeyCode::BackTab, _) => {
+                self.tab = match self.tab {
+                    Tab::Files => Tab::Commands,
+                    Tab::Commands => Tab::Files,
+                };
+            }
+            (KeyCode::Char('/'), false) => self.filtering = true,
+            (KeyCode::Enter, false) => self.open(),
+            (KeyCode::Esc, true) => list.opened = false,
+            (KeyCode::Esc, false) => {
+                list.filter.clear();
+                self.update_rows();
+            }
 
-            (KeyCode::Up, false) => self.select(self.selected.saturating_sub(1)),
-            (KeyCode::Down, false) => self.select(self.selected + 1),
-            (KeyCode::PageUp, false) => self.select(self.selected.saturating_sub(list_page)),
-            (KeyCode::PageDown, false) => self.select(self.selected + list_page),
-            (KeyCode::Home, false) => self.select(0),
-            (KeyCode::End, false) => self.select(usize::MAX),
+            (KeyCode::Up, false) => list.select(selected.saturating_sub(1)),
+            (KeyCode::Down, false) => list.select(selected + 1),
+            (KeyCode::PageUp, false) => list.select(selected.saturating_sub(list_page)),
+            (KeyCode::PageDown, false) => list.select(selected + list_page),
+            (KeyCode::Home, false) => list.select(0),
+            (KeyCode::End, false) => list.select(usize::MAX),
 
-            (KeyCode::Up, true) => self.scroll(self.top.saturating_sub(1)),
-            (KeyCode::Down, true) => self.scroll(self.top + 1),
-            (KeyCode::PageUp, true) => self.scroll(self.top.saturating_sub(detail_page)),
-            (KeyCode::PageDown, true) => self.scroll(self.top + detail_page),
+            (KeyCode::Up, true) => self.scroll(top.saturating_sub(1)),
+            (KeyCode::Down, true) => self.scroll(top + 1),
+            (KeyCode::PageUp, true) => self.scroll(top.saturating_sub(detail_page)),
+            (KeyCode::PageDown, true) => self.scroll(top + detail_page),
             (KeyCode::Home, true) => self.scroll(0),
             (KeyCode::End, true) => self.scroll(usize::MAX),
-            (KeyCode::Left, true) => self.left = self.left.saturating_sub(STEP),
-            (KeyCode::Right, true) if self.more_right => self.left += STEP,
+            (KeyCode::Left, true) => list.left = list.left.saturating_sub(STEP),
+            (KeyCode::Right, true) if more_right => list.left += STEP,
             _ => {}
         }
         None
+    }
+
+    fn open(&mut self) {
+        let Some(row) = self.list().row() else {
+            return;
+        };
+        if self.tab == Tab::Commands && matches!(self.run(row), Some(Run::Others)) {
+            self.unfolded = !self.unfolded;
+            self.update_rows();
+        } else {
+            self.list_mut().opened = true;
+        }
+    }
+
+    fn key_in_filter(&mut self, key: KeyCode) {
+        let filter = &mut self.list_mut().filter;
+        match key {
+            KeyCode::Enter => self.filtering = false,
+            KeyCode::Esc => {
+                filter.clear();
+                self.filtering = false;
+                self.update_rows();
+            }
+            KeyCode::Backspace => {
+                filter.pop();
+                self.update_rows();
+            }
+            KeyCode::Char(c) if filter.len() < FILTER_MAX && !c.is_control() => {
+                filter.push(c);
+                self.update_rows();
+            }
+            _ => {}
+        }
     }
 
     fn key_in_question(&mut self, key: KeyCode) -> Option<Answer> {
@@ -189,17 +424,9 @@ impl<'a> View<'a> {
         });
     }
 
-    fn select(&mut self, row: usize) {
-        let row = row.min(self.subject.rows.len().saturating_sub(1));
-        if row != self.selected {
-            self.selected = row;
-            (self.top, self.left) = (0, 0);
-        }
-    }
-
     fn scroll(&mut self, top: usize) {
         let lines = self.shown_detail().map_or(0, |detail| detail.lines.len());
-        self.top = top.min(lines.saturating_sub(self.detail_height));
+        self.list_mut().top = top.min(lines.saturating_sub(self.detail_height));
     }
 
     pub fn draw(&mut self, frame: &mut Frame) {
@@ -240,25 +467,60 @@ impl<'a> View<'a> {
         frame.render_widget(plain(self.title(width)), inside(title));
         let bold = Style::new().add_modifier(Modifier::BOLD);
         frame.render_widget(plain(notices).style(bold), inside(notes));
-        if area.width >= WIDTH_BOTH {
-            let [list, detail] = main.layout(&Layout::horizontal([
-                Constraint::Percentage(40),
-                Constraint::Min(0),
-            ]));
-            self.draw_list(frame, list);
-            self.draw_detail(frame, detail);
-        } else if self.opened {
-            self.draw_detail(frame, main);
-        } else {
-            self.draw_list(frame, main);
+        match self.tab {
+            Tab::Files if area.width >= WIDTH_BOTH => {
+                let [list, detail] = main.layout(&Layout::horizontal([
+                    Constraint::Percentage(40),
+                    Constraint::Min(0),
+                ]));
+                self.draw_files(frame, list);
+                self.draw_detail(frame, detail);
+            }
+            Tab::Files if self.files.opened => self.draw_detail(frame, main),
+            Tab::Files => self.draw_files(frame, main),
+            Tab::Commands if self.runs.opened => {
+                self.prepare_command(main);
+                self.draw_detail(frame, main);
+            }
+            Tab::Commands => self.draw_runs(frame, main),
         }
-        let hint = if self.opened {
-            "Arrows scroll   Esc back   k keep all   d discard all   q decide later"
+        let keys = inside(keys);
+        if self.filtering {
+            let end = "   Enter done   Esc clear";
+            let filter = display::escape(self.list().filter.as_ref());
+            let filter = format!("Filter: {}", keep_end(&filter, width - 9 - end.len()));
+            let after = u16::try_from(self::width(&filter)).unwrap_or(0);
+            frame.render_widget(plain(vec![format!("{filter} {end}")]), keys);
+            frame.set_cursor_position((keys.x + after, keys.y));
         } else {
-            "Enter open   k keep all   d discard all   q decide later"
-        };
-        frame.render_widget(plain(vec![keep_start(hint, width)]), inside(keys));
+            frame.render_widget(plain(vec![self.hint(width)]), keys);
+        }
         self.draw_question(frame, area);
+    }
+
+    /// The keys, without the less important ones if there is not enough room.
+    fn hint(&self, room: usize) -> String {
+        let list = self.list();
+        let other = match self.tab {
+            Tab::Files => "Tab commands",
+            Tab::Commands => "Tab files",
+        };
+        let more: &[&str] = match (list.opened, list.filter.is_empty()) {
+            (true, _) => &["Esc back", "Arrows scroll"],
+            (false, true) => &["Enter open", "/ filter"],
+            (false, false) => &["Esc clear filter", "Enter open"],
+        };
+        let last = ["k keep all", "d discard all", "q decide later"];
+        for left in (0..=more.len()).rev() {
+            let hints = [&[other], &more[..left], &last].concat();
+            for space in ["   ", "  "] {
+                let hint = hints.join(space);
+                if width(&hint) <= room {
+                    return hint;
+                }
+            }
+        }
+        keep_start(&last.join("  "), room)
     }
 
     /// The command gives way first, because the rest identifies the session.
@@ -272,10 +534,12 @@ impl<'a> View<'a> {
         }
         let room = width.saturating_sub(self::width(&start) + self::width(&end));
         let command = keep_start(&subject.command, room.max(10));
-        vec![
-            keep_start(&format!("{start}{command}{end}"), width),
-            keep_start(&format!("{} · {}", subject.files, subject.commands), width),
-        ]
+        let [long, short] = &self.commands;
+        let mut second = format!("{} · {long}", subject.files);
+        if self::width(&second) > width {
+            second = keep_start(&format!("{} · {short}", subject.files), width);
+        }
+        vec![keep_start(&format!("{start}{command}{end}"), width), second]
     }
 
     fn colour(&self, colour: Color) -> Style {
@@ -286,14 +550,7 @@ impl<'a> View<'a> {
         }
     }
 
-    /// A box, which says how far the user has scrolled if not everything fits.
-    fn block<'t>(
-        title: String,
-        active: bool,
-        first: usize,
-        height: usize,
-        all: usize,
-    ) -> Block<'t> {
+    fn block<'t>(title: &str, active: bool, place: Option<String>) -> Block<'t> {
         let style = if active {
             Style::new().add_modifier(Modifier::BOLD)
         } else {
@@ -302,38 +559,140 @@ impl<'a> View<'a> {
         let block = Block::bordered()
             .border_style(style)
             .title(Span::styled(format!(" {title} "), style));
-        if all <= height {
-            return block;
+        match place {
+            Some(place) => block.title_bottom(Line::from(format!(" {place} ")).right_aligned()),
+            None => block,
         }
-        let last = all.min(first + height);
-        let place = [first + 1, last, all].map(|value| number(value as u64));
-        let place = format!(" {}-{} of {} ", place[0], place[1], place[2]);
-        block.title_bottom(Line::from(place).right_aligned())
     }
 
-    fn draw_list(&mut self, frame: &mut Frame, area: Rect) {
-        let rows = self.subject.rows;
-        let height = usize::from(area.height).saturating_sub(2);
-        self.list_height = height;
-        // Shows the selected row, and no empty lines at the end.
-        self.first = self
-            .first
-            .max((self.selected + 1).saturating_sub(height))
-            .min(self.selected)
-            .min(rows.len().saturating_sub(height));
-        let block = Self::block("Files".into(), !self.opened, self.first, height, rows.len());
+    /// The box around a list with `all` rows, of which `matches` fit the filter.
+    fn list_block<'t>(list: &List, title: &str, matches: usize, all: usize) -> Block<'t> {
+        if list.filter.is_empty() {
+            let place = place(list.first, list.height, list.rows.len());
+            return Self::block(title, !list.opened, place);
+        }
+        let filter = keep_start(&display::escape(list.filter.as_ref()), 20);
+        let place = format!("{} of {} match", number(matches as u64), number(all as u64));
+        Self::block(
+            &format!("{title} with \"{filter}\""),
+            !list.opened,
+            Some(place),
+        )
+    }
+
+    fn draw_files(&mut self, frame: &mut Frame, area: Rect) {
+        let all = self.subject.rows.len();
+        self.files
+            .window(usize::from(area.height).saturating_sub(2));
+        let list = &self.files;
+        let block = Self::list_block(list, "Files", list.rows.len(), all);
         let inner = block.inner(area);
         frame.render_widget(block, area);
-        for (row, line) in self.visible().zip(inner.rows()) {
-            let selected = row == self.selected;
-            self.draw_row(frame, line, row, selected);
+        for (row, line) in list.visible().iter().zip(inner.rows()) {
+            self.draw_file(frame, line, *row, Some(*row) == list.row());
         }
-        if rows.is_empty() {
-            frame.render_widget(plain(vec!["Nothing could be read.".into()]), inner);
+        if list.rows.is_empty() {
+            let text = if all == 0 {
+                "Nothing could be read."
+            } else {
+                "No file fits the filter."
+            };
+            frame.render_widget(plain(vec![text.into()]), inner);
         }
     }
 
-    fn draw_row(&self, frame: &mut Frame, area: Rect, row: usize, selected: bool) {
+    fn draw_runs(&mut self, frame: &mut Frame, area: Rect) {
+        // Without the borders and the heading.
+        self.runs.window(usize::from(area.height).saturating_sub(3));
+        let list = &self.runs;
+        let (mut matches, mut all) = (list.rows.len(), 0);
+        if let Ok(commands) = &self.subject.commands {
+            let start = commands.shown.len();
+            all = start + commands.other.as_ref().map_or(0, Vec::len);
+            matches -= usize::from(list.rows.binary_search(&start).is_ok());
+        }
+        let block = Self::list_block(list, "Commands", matches, all);
+        let inner = block.inner(area);
+        frame.render_widget(block, area);
+        if list.rows.is_empty() {
+            let text = match &self.subject.commands {
+                Err("commands not recorded") => "The commands of this session were not recorded.",
+                Err(_) => "The commands could not be read.",
+                Ok(_) if all == 0 => "The log has no commands.",
+                Ok(_) => "No command fits the filter.",
+            };
+            frame.render_widget(plain(vec![text.into()]), inner);
+            return;
+        }
+        let mut lines = inner.rows();
+        if let Some(line) = lines.next() {
+            frame.render_widget(Span::raw(HEADING), line);
+        }
+        for (row, line) in list.visible().iter().zip(lines) {
+            self.draw_run(frame, line, *row);
+            if Some(*row) == list.row() {
+                let style = Style::new().add_modifier(Modifier::REVERSED);
+                frame.buffer_mut().set_style(line, style);
+            }
+        }
+    }
+
+    fn draw_run(&self, frame: &mut Frame, area: Rect, row: usize) {
+        let Ok(list) = &self.subject.commands else {
+            return;
+        };
+        let width = usize::from(area.width);
+        let line = match self.run(row) {
+            Some(Run::Command(entry)) => {
+                let columns = columns(entry);
+                let room = width.saturating_sub(self::width(&columns) + 2);
+                // Leaves most of the room to the command, however deep it is.
+                let indent = (2 * entry.depth.min(DEPTH_MAX)).min(room / 3);
+                let text = keep_start(&list.describe(entry), room - indent);
+                let style = if entry.result.is_failure() {
+                    self.colour(Color::Red)
+                } else {
+                    Style::new()
+                };
+                let text = format!("  {}{text}", " ".repeat(indent));
+                Line::from(vec![Span::styled(columns, style), Span::raw(text)])
+            }
+            Some(Run::Others) => {
+                let sign = if self.unfolded || !self.runs.filter.is_empty() {
+                    '-'
+                } else {
+                    '+'
+                };
+                let summary = list.summary_of_other("command").unwrap_or_default();
+                let text = format!("  {sign} Claude Code itself: {summary}");
+                Line::from(keep_start(&text, width))
+            }
+            None => return,
+        };
+        frame.render_widget(line, area);
+    }
+
+    /// Prepares the detail of the selected command for this area.
+    fn prepare_command(&mut self, area: Rect) {
+        // Room for the borders, the number of an argument and the mark of long
+        // lines.
+        let room = usize::from(area.width).saturating_sub(12);
+        let (Some(row), Ok(list)) = (self.runs.row(), &self.subject.commands) else {
+            return;
+        };
+        if self
+            .command
+            .as_ref()
+            .is_some_and(|(place, _)| *place == (row, room))
+        {
+            return;
+        }
+        if let Some(Run::Command(entry)) = self.run(row) {
+            self.command = Some(((row, room), detail::command(list, entry, room)));
+        }
+    }
+
+    fn draw_file(&self, frame: &mut Frame, area: Rect, row: usize, selected: bool) {
         let Label { kind, name, notes } = report::label(&self.subject.rows[row]);
         let colour = match kind {
             Kind::Added => Color::Green,
@@ -373,22 +732,30 @@ impl<'a> View<'a> {
     fn draw_detail(&mut self, frame: &mut Frame, area: Rect) {
         let height = usize::from(area.height).saturating_sub(2);
         self.detail_height = height;
-        self.scroll(self.top);
+        self.scroll(self.list().top);
+        let list = self.list();
         let all = self.shown_detail().map_or(0, |detail| detail.lines.len());
         let room = usize::from(area.width).saturating_sub(4);
-        let row = self.subject.rows.get(self.selected);
-        let title = row.map_or(String::new(), |row| {
-            keep_end(&report::label(row).name, room)
-        });
-        let mut block = Self::block(title, self.opened, self.top, height, all);
-        if self.left > 0 {
-            let place = format!(" from column {} ", self.left + 1);
+        let title = match (list.row(), &self.subject.commands) {
+            (None, _) => String::new(),
+            (Some(row), _) if self.tab == Tab::Files => {
+                keep_end(&report::label(&self.subject.rows[row]).name, room)
+            }
+            (Some(row), Ok(commands)) => match self.run(row) {
+                Some(Run::Command(entry)) => keep_start(&commands.describe(entry), room),
+                _ => String::new(),
+            },
+            (Some(_), Err(_)) => String::new(),
+        };
+        let mut block = Self::block(&title, list.opened, place(list.top, height, all));
+        if list.left > 0 {
+            let place = format!(" from column {} ", list.left + 1);
             block = block.title_bottom(Line::from(place));
         }
         let inner = block.inner(area);
         frame.render_widget(block, area);
         let Some(detail) = self.shown_detail() else {
-            if row.is_some() {
+            if list.row().is_some() {
                 frame.render_widget(plain(vec!["Reading...".into()]), inner);
             }
             return;
@@ -401,8 +768,10 @@ impl<'a> View<'a> {
         // Of all lines, so that the text does not jump while scrolling.
         let numbers = detail.lines.iter().filter_map(|line| match line {
             detail::Line::Code(line) => Some(line.number),
+            detail::Line::Argument(number, _) => *number,
             _ => None,
         });
+        let (top, left) = (self.list().top, self.list().left);
         let digits = numbers.max().map(|number| number.to_string().len());
         let [margin, text, mark] = area.layout(&Layout::horizontal([
             Constraint::Length(digits.map_or(0, |digits| digits as u16 + 3)),
@@ -413,10 +782,15 @@ impl<'a> View<'a> {
         let mut margins = Vec::new();
         let mut texts = Vec::new();
         let mut more = false;
-        let window = detail.lines.iter().skip(self.top);
+        let window = detail.lines.iter().skip(top);
         for (line, mark) in window.zip(mark.rows()) {
             let (before, content, style) = match line {
                 detail::Line::Note(note) => (String::new(), note.as_str(), Style::new()),
+                detail::Line::Argument(number, text) => {
+                    let digits = digits.unwrap_or(0);
+                    let number = number.map_or(String::new(), |number| number.to_string());
+                    (format!("{number:>digits$}"), text.as_str(), Style::new())
+                }
                 detail::Line::Gap => ("···".into(), "", Style::new()),
                 detail::Line::Code(line) => {
                     let (sign, style) = match line.kind {
@@ -431,12 +805,12 @@ impl<'a> View<'a> {
             };
             margins.push(Line::styled(before, style));
             texts.push(Line::styled(content, style));
-            if width(content) > self.left + usize::from(text.width) {
+            if width(content) > left + usize::from(text.width) {
                 more = true;
                 frame.render_widget(Span::raw("›"), mark);
             }
         }
-        let left = u16::try_from(self.left).unwrap_or(u16::MAX);
+        let left = u16::try_from(left).unwrap_or(u16::MAX);
         frame.render_widget(Paragraph::new(margins), margin);
         frame.render_widget(Paragraph::new(texts).scroll((0, left)), text);
         more
@@ -466,7 +840,7 @@ impl<'a> View<'a> {
                 format!("Nothing changes in {}", subject.project),
             )
         };
-        let block = Self::block(title.into(), true, 0, 0, 0);
+        let block = Self::block(title, true, None);
         let inner = block.inner(area);
         let room = usize::from(inner.width) - 2;
         let help = if question.wrong {
@@ -497,6 +871,30 @@ impl<'a> View<'a> {
         frame.render_widget(plain(lines), text);
         frame.set_cursor_position(last);
     }
+}
+
+/// Finds text without regard to upper and lower case.
+struct Filter(String);
+
+impl Filter {
+    fn new(text: &str) -> Self {
+        Self(text.to_lowercase())
+    }
+
+    fn is_empty(&self) -> bool {
+        self.0.is_empty()
+    }
+
+    fn fits(&self, text: &str) -> bool {
+        text.to_lowercase().contains(&self.0)
+    }
+}
+
+/// Says how far the user has scrolled, if not everything fits.
+fn place(first: usize, height: usize, all: usize) -> Option<String> {
+    let last = all.min(first + height);
+    let [first, last, count] = [first + 1, last, all].map(|value| number(value as u64));
+    (all > height).then(|| format!("{first}-{last} of {count}"))
 }
 
 fn plain<'t>(lines: Vec<String>) -> Paragraph<'t> {

@@ -1,18 +1,22 @@
 //! What the right side shows for a row. A thread prepares it, because comparing
 //! large files takes a moment.
 
-use std::ops::Range;
+use std::ffi::OsStr;
+use std::os::unix::ffi::OsStrExt;
 use std::panic::{AssertUnwindSafe, catch_unwind};
 use std::path::Path;
 use std::sync::mpsc::{Receiver, Sender, TryRecvError};
 
+use ratatui::style::Style;
 use ratatui::text::Span;
 use recorder_core::changes::{Change, Kind, Node};
 use recorder_core::diff::{self, Diff};
 use recorder_core::display;
+use recorder_core::history::{Entry, Outcome};
 use recorder_core::summary::Row;
 
 use super::Subject;
+use crate::commands::{self, List};
 use crate::report::{self, number};
 
 /// More files of a folder than anyone reads.
@@ -30,6 +34,8 @@ pub struct Detail {
 #[derive(Debug)]
 pub enum Line {
     Note(String),
+    /// With the number of the argument that begins here.
+    Argument(Option<usize>, String),
     /// Unchanged lines are left out here.
     Gap,
     Code(diff::Line),
@@ -41,7 +47,7 @@ pub struct Wanted {
     /// The selected row, if its detail is not there yet.
     pub detail: Option<usize>,
     /// The rows in the window, whose lines are to be counted.
-    pub visible: Range<usize>,
+    pub visible: Vec<usize>,
 }
 
 pub struct Done {
@@ -64,7 +70,7 @@ pub fn work(subject: &Subject, requests: &Receiver<Wanted>, results: &Sender<Don
             }
         }
         let next = wanted.detail.take();
-        let next = next.or_else(|| wanted.visible.clone().find(|row| !counted[*row]));
+        let next = next.or_else(|| wanted.visible.iter().copied().find(|row| !counted[*row]));
         let Some(row) = next else {
             match requests.recv() {
                 Ok(newer) => wanted = newer,
@@ -106,6 +112,84 @@ pub fn read(subject: &Subject, row: &Row) -> Detail {
         }
     }
     detail
+}
+
+/// Everything that the log has about a command, in lines of at most `room`
+/// columns. Nothing is left out: a cut line continues on the next one.
+pub fn command(list: &List, entry: &Entry, room: usize) -> Detail {
+    let mut detail = Detail::default();
+    let command = entry.command;
+    let mut note = |text: String| {
+        for line in fold(&text, room) {
+            detail.note(line);
+        }
+    };
+    let started = commands::clock(command.time);
+    let result = match entry.result {
+        Outcome::Unknown => "The log does not say how it ended".into(),
+        Outcome::Replaced => "Its process went on to run the next program in the list".into(),
+        result => format!("Result: {}", commands::result(result)),
+    };
+    let lasted = entry.lasted.map(commands::duration);
+    let lasted = lasted.map_or(String::new(), |lasted| format!(" after {lasted}"));
+    note(format!("{result}{lasted}. Started at {started}."));
+    let cut = |cut| if cut { "..." } else { "" };
+    let (folder, file) = (Path::new(&command.cwd.0), Path::new(&command.file.0));
+    note(format!(
+        "Folder: {}{}",
+        cut(command.cwd_cut),
+        display::path(folder)
+    ));
+    note(format!(
+        "Program: {}{}",
+        display::path(file),
+        cut(command.file_cut)
+    ));
+    let (pid, parent) = (command.pid, command.parent);
+    note(format!("Process: {pid}, started by {parent}"));
+    if let Some(text) = list.written(entry) {
+        note(String::new());
+        note("Claude ran:".into());
+        for line in text.as_bytes().split(|byte| *byte == b'\n') {
+            note(format!("  {}", display::escape(OsStr::from_bytes(line))));
+        }
+    }
+    note(String::new());
+    if command.args_unreadable {
+        note("The arguments are unknown.".into());
+        return detail;
+    }
+    note("Arguments:".into());
+    for (index, argument) in command.args.iter().enumerate() {
+        let mut number = Some(index);
+        for line in argument.0.as_bytes().split(|byte| *byte == b'\n') {
+            for part in fold(&display::escape(OsStr::from_bytes(line)), room) {
+                detail.lines.push(Line::Argument(number.take(), part));
+            }
+        }
+    }
+    if command.args_cut {
+        detail.note("The rest was too long to be recorded.".into());
+    }
+    detail
+}
+
+/// Cuts a text into lines without leaving anything out.
+fn fold(text: &str, room: usize) -> Vec<String> {
+    let mut lines = vec![String::new()];
+    let mut left = room;
+    for part in Span::raw(text).styled_graphemes(Style::new()) {
+        let width = Span::raw(part.symbol).width();
+        if width > left {
+            lines.push(String::new());
+            left = room;
+        }
+        if let Some(line) = lines.last_mut() {
+            line.push_str(part.symbol);
+        }
+        left = left.saturating_sub(width);
+    }
+    lines
 }
 
 impl Detail {

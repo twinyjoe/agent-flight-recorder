@@ -41,14 +41,25 @@ It exits with the agent's exit status, or 128 plus the signal number. If `record
 │ D src/old_tax.rs     -61 │  42 +     self.items.sum() + tax   │
 │ A target/ (1,204 files)  │  43   }                            │
 └──────────────────────────┴────────────────────────────────────┘
- Tab commands   Enter open   k keep all   d discard all   q decide later
+ Tab commands   Enter open   / filter   k keep all   d discard all   q decide later
 ```
 
 The screen opens after `run` if stdin and stderr are a terminal, and in `review` if stdout is one as well. With `TERM=dumb`, in a window below 64×14 and for a keep that was interrupted, the plain text and its question appear instead. After the choice, the screen closes and the result is printed as text. What the user has to know before deciding, such as an interrupted recorder, is above the list.
 
 **Files view.** A list and a diff. Letters `A`, `M`, `D` for added, modified, deleted. Binary files show sizes instead of a diff. Gitignored directories collapse to one row with a count **[A]**.
 
-**Commands view.** Time, command, exit status, duration, in start order. Children are indented under their parent. Failed commands are marked. Opening a row shows full arguments, working directory and PID.
+**Commands view.** The same rows as `recorder commands`, over the full width. What Claude Code ran for itself is one row at the end, which Enter unfolds. Opening a command shows its result, folder, program, process ID, what Claude wrote, and all arguments, each with its number. Nothing is cut there.
+
+```text
+┌ Commands ────────────────────────────────────────────────────────┐
+│    TIME  RESULT      LASTED  COMMAND                             │
+│    1:03  ok           0.2 s  ./check.sh; echo "exit=$?"          │
+│    1:03  exit 1       0.2 s    /bin/sh ./check.sh                │
+│  + Claude Code itself: 79 commands, 13 ended with an error       │
+└──────────────────────────────────────────────────────────────────┘
+```
+
+**Filter.** Shows the rows that contain the text, in upper or lower case. Each view has its own. It also finds the files of a folder in one row, and the commands that Claude Code ran for itself, even if they are folded. Keep and discard always apply to the whole session.
 
 ### Plain-text list (M1)
 
@@ -111,9 +122,9 @@ The line after a run counts the same way: "6 commands from Claude started 19 pro
 | Up / Down, Page Up / Page Down, Home / End | Move |
 | Enter | Open the selected row. The keys then move in the diff |
 | Left / Right | In the diff, see the rest of long lines, which end with `›` |
-| Esc | Back |
+| Esc | Back, or clear the filter |
 | Tab | Switch between files and commands |
-| `/` | Filter |
+| `/` | Type a filter. Enter goes back to the list and leaves the filter on |
 | `k` | Keep all |
 | `d` | Discard all |
 | `q`, Ctrl-C | Leave the session pending |
@@ -130,7 +141,16 @@ The line after a run counts the same way: "6 commands from Claude started 19 pro
 
 ## States to design
 
-No file changes; no commands; changes still being read; very large change set; conflict; keep interrupted and resumable; events lost; background processes still running.
+| State | What the user sees |
+|---|---|
+| No file changes | No screen. The session closes by itself |
+| No commands, or not recorded | The commands view says which |
+| Changes still being read | The list is complete when the screen opens. A diff says "Reading..." |
+| Very large change set | Only the visible rows are read. The border says which rows are shown |
+| Conflict | Text, after the screen has closed |
+| Keep interrupted | Text, with the question whether to finish it |
+| Events lost | A line above the list says what is missing |
+| Background processes still running | Text, before the screen opens |
 
 ## Appearance
 

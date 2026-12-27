@@ -15,9 +15,12 @@ use ratatui::buffer::Buffer;
 use ratatui::crossterm::event::{KeyCode, KeyEvent, KeyModifiers};
 use ratatui::style::{Color, Modifier};
 use recorder_core::changes::{self, Change, Kind, Node};
+use recorder_core::log::{Command as Run, Log, Record};
+use recorder_core::session::Timestamp;
 use recorder_core::summary::{self, Group};
 
 use super::*;
+use crate::commands::List;
 
 /// A project and what an agent changed in it, in a temporary directory.
 struct Files {
@@ -62,13 +65,29 @@ impl Files {
         colours: bool,
         test: impl FnOnce(&mut Shown),
     ) {
+        self.show_all(rows, Err("commands not recorded"), notices, colours, test);
+    }
+
+    fn show_log(&self, log: &Log, test: impl FnOnce(&mut Shown)) {
+        let commands = List::new(log, Path::new("/code/shop"), false);
+        self.show_all(&self.rows(), Ok(commands), Vec::new(), true, test);
+    }
+
+    fn show_all(
+        &self,
+        rows: &[Row],
+        commands: Result<List, &'static str>,
+        notices: Vec<String>,
+        colours: bool,
+        test: impl FnOnce(&mut Shown),
+    ) {
         let subject = Subject {
             id: "7f3a",
             command: "claude".into(),
             project: "~/code/shop",
             lasted: Some(Duration::from_secs(14 * 60)),
             files: crate::report::total(&self.list),
-            commands: "6 commands from Claude".into(),
+            commands,
             notices,
             rows,
             list: &self.list,
@@ -119,6 +138,16 @@ impl Shown<'_> {
 
     fn text(&mut self) -> String {
         text(&self.buffer())
+    }
+
+    /// The lines of the list or detail, without its borders.
+    fn inside(&mut self) -> Vec<String> {
+        let text = self.text();
+        let lines = text.lines().filter_map(|line| line.strip_prefix('│'));
+        lines
+            .map(|line| line.trim_end_matches('│').trim_end().to_owned())
+            .filter(|line| !line.is_empty())
+            .collect()
     }
 
     fn press(&mut self, key: KeyCode) -> Option<Answer> {
@@ -180,7 +209,7 @@ fn list_and_diff_are_side_by_side_in_a_wide_window() {
         shown.size = (100, 16);
         let expected = "
  Session 7f3a · claude · ~/code/shop · 14 min
- 2 files changed · 6 commands from Claude
+ 2 files changed · commands not recorded
 ┌ Files ───────────────────────────────┐┌ src/cart.rs ─────────────────────────────────────────────┐
 │M src/cart.rs                    +2 -1││···                                                       │
 │A src/tax.rs                        +2││38   line 38                                              │
@@ -194,7 +223,7 @@ fn list_and_diff_are_side_by_side_in_a_wide_window() {
 │                                      ││···                                                       │
 │                                      ││58   line 58                                              │
 └──────────────────────────────────────┘└──────────────────────────────────────────── 1-10 of 15 ──┘
- Enter open   k keep all   d discard all   q decide later
+ Tab commands   Enter open   / filter   k keep all   d discard all   q decide later
 ";
         let text = shown.text();
         // The exact place of the position does not matter.
@@ -589,7 +618,7 @@ fn the_thread_answers_the_newest_request_and_ends() {
             let (results, done) = channel();
             let request = |detail| detail::Wanted {
                 detail,
-                visible: 0..2,
+                visible: vec![0, 1],
             };
             wanted.send(request(Some(0))).unwrap();
             wanted.send(request(Some(1))).unwrap();
@@ -648,4 +677,379 @@ fn a_panic_restores_the_terminal() {
     let output = String::from_utf8_lossy(&output);
     let (_, after) = output.split_once("\x1b[?1049l").unwrap();
     assert!(after.contains("a bug in the drawing code"), "{output:?}");
+}
+
+const SECOND: u64 = 1_000_000_000;
+
+/// Builds a log. Each command starts one second after the one before.
+struct Script(Vec<Record>, u64);
+
+impl Script {
+    fn new() -> Self {
+        Self(Vec::new(), 0)
+    }
+
+    fn start(&mut self, pid: u32, parent: u32, args: &[&str]) -> &mut Self {
+        self.1 += SECOND;
+        self.0.push(Record::Fork {
+            time: self.1,
+            pid,
+            parent,
+        });
+        self.0.push(Record::Exec(Run {
+            time: self.1,
+            pid,
+            parent,
+            file: args[0].into(),
+            args: args.iter().map(Into::into).collect(),
+            cwd: "/code/shop".into(),
+            file_cut: false,
+            args_cut: false,
+            args_unreadable: false,
+            cwd_cut: false,
+        }));
+        self
+    }
+
+    fn end(&mut self, pid: u32, code: u8) -> &mut Self {
+        self.0.push(Record::Exit {
+            time: self.1 + SECOND / 2,
+            pid,
+            code: Some(code),
+            signal: None,
+        });
+        self
+    }
+
+    fn log(&mut self) -> Log {
+        Log {
+            started_at: Timestamp::now(),
+            records: std::mem::take(&mut self.0),
+            lost: Some(Default::default()),
+        }
+    }
+}
+
+fn wrapped(command: &str) -> String {
+    format!(
+        "source /x/shell-snapshots/snapshot-bash-x.sh 2>/dev/null || true && eval '{command}' \
+         < /dev/null && pwd -P >| /tmp/claude-x-cwd"
+    )
+}
+
+/// Claude Code, two of Claude's commands, and two checks of its own.
+fn claude_log() -> Log {
+    let mut script = Script::new();
+    script.start(1, 0, &["claude"]);
+    script.start(2, 1, &["git", "status"]).end(2, 0);
+    let first = wrapped("./check.sh;\necho done");
+    script.start(3, 1, &["/bin/bash", "-c", &first]);
+    script.start(4, 3, &["python3", "-m", "unittest"]).end(4, 1);
+    script.end(3, 0);
+    script.start(5, 1, &["git", "secret-check"]).end(5, 128);
+    script.start(6, 1, &["/bin/bash", "-c", &wrapped("ls -la")]);
+    script.end(6, 0).end(1, 0);
+    script.log()
+}
+
+#[test]
+fn commands_are_listed_with_those_of_claude_first() {
+    let files = shop("commands");
+    files.show_log(&claude_log(), |shown| {
+        shown.size = (120, 24);
+        let summary = "2 files changed · 2 commands from Claude started 1 program, 1 ended with an";
+        shown.has(&[summary, "Tab commands"]);
+        shown.press(KeyCode::Tab);
+        shown.has(&["┌ Commands ", "Tab files"]);
+        let folded = [
+            "    TIME  RESULT      LASTED  COMMAND",
+            "    0:03  ok           1.5 s  ./check.sh;\\necho done",
+            "    0:04  exit 1       0.5 s    python3 -m unittest",
+            "    0:06  ok           0.5 s  ls -la",
+            "  + Claude Code itself: 3 commands, 1 ended with an error",
+        ];
+        assert_eq!(shown.inside(), folded);
+        // Nothing is left out: the last row opens the others.
+        shown.press(KeyCode::End);
+        shown.press(KeyCode::Enter);
+        let lines = shown.inside();
+        assert_eq!(lines[..4], folded[..4]);
+        let rest = [
+            "  - Claude Code itself: 3 commands, 1 ended with an error",
+            "    0:01  ok           5.5 s  claude",
+            "    0:02  ok           0.5 s    git status",
+            "    0:05  exit 128     0.5 s    git secret-check",
+        ];
+        assert_eq!(lines[4..], rest);
+        shown.press(KeyCode::Enter);
+        assert_eq!(shown.inside(), folded);
+        // Each view remembers its place.
+        shown.press(KeyCode::Tab);
+        shown.press(KeyCode::Down);
+        shown.press(KeyCode::Tab);
+        shown.press(KeyCode::Tab);
+        shown.has(&["┌ src/tax.rs "]);
+        // The question is the same from both.
+        shown.press(KeyCode::Tab);
+        assert_eq!(shown.types("kkeep\n"), Some(Answer::Keep));
+    });
+}
+
+#[test]
+fn a_command_opens_with_everything_that_is_known() {
+    let files = shop("command");
+    files.show_log(&claude_log(), |shown| {
+        shown.size = (80, 30);
+        shown.press(KeyCode::Tab);
+        shown.press(KeyCode::Enter);
+        shown.has(&["┌ ./check.sh;", "Esc back"]);
+        let lines = shown.inside();
+        let expected = [
+            " Result: ok after 1.5 s. Started at 0:03.",
+            " Folder: /code/shop",
+            " Program: /bin/bash",
+            " Process: 3, started by 1",
+            " Claude ran:",
+            "   ./check.sh;",
+            "   echo done",
+            " Arguments:",
+            "0/bin/bash",
+            "1-c",
+        ];
+        let plain = |line: &String| line.replace("  ", " ");
+        let found: Vec<_> = lines.iter().map(plain).collect();
+        let wanted: Vec<_> = expected.iter().map(|line| plain(&(*line).into())).collect();
+        assert!(found.len() > wanted.len(), "{lines:#?}");
+        for (found, wanted) in found.iter().zip(&wanted) {
+            assert_eq!(
+                found.replace(' ', ""),
+                wanted.replace(' ', ""),
+                "{lines:#?}"
+            );
+        }
+        // The script is there in full, on several lines.
+        let script: String = lines[wanted.len()..].concat().replace(' ', "");
+        assert!(script.contains("snapshot-bash-x.sh"), "{script}");
+        assert!(script.ends_with("&&pwd-P>|/tmp/claude-x-cwd"), "{script}");
+        shown.lacks("›");
+        shown.press(KeyCode::Esc);
+        shown.has(&["┌ Commands "]);
+    });
+}
+
+#[test]
+fn what_the_log_lacks_is_said() {
+    let files = shop("lacks");
+    let mut log = Script::new()
+        .start(1, 0, &["make"])
+        .start(2, 1, &["x"])
+        .log();
+    for record in &mut log.records {
+        if let Record::Exec(command) = record {
+            command.args_cut = command.pid == 1;
+            command.args_unreadable = command.pid == 2;
+            (command.cwd_cut, command.file_cut) = (true, true);
+        }
+    }
+    files.show_log(&log, |shown| {
+        shown.press(KeyCode::Tab);
+        shown.press(KeyCode::Enter);
+        shown.has(&["The log does not say how it ended.", "Started at 0:01."]);
+        shown.has(&[
+            "Folder: .../code/shop",
+            "Program: make...",
+            "too long to be recorded",
+        ]);
+        shown.press(KeyCode::Esc);
+        shown.press(KeyCode::Down);
+        shown.press(KeyCode::Enter);
+        shown.has(&["The arguments are unknown."]);
+    });
+}
+
+#[test]
+fn a_session_without_commands_says_why() {
+    let files = shop("no-commands");
+    let case = |commands, expected: &str| {
+        files.show_all(&files.rows(), commands, Vec::new(), true, |shown| {
+            shown.press(KeyCode::Tab);
+            shown.has(&[expected]);
+            for key in [KeyCode::Enter, KeyCode::Down, KeyCode::End, KeyCode::Up] {
+                assert_eq!(shown.press(key), None);
+            }
+            shown.types("/x\n");
+            shown.has(&[expected]);
+            assert_eq!(shown.types("ddiscard\n"), Some(Answer::Discard));
+        });
+    };
+    let log = Script::new().log();
+    let empty = List::new(&log, Path::new("/"), false);
+    case(Ok(empty), "The log has no commands.");
+    let reason = "The commands of this session were not recorded.";
+    case(Err("commands not recorded"), reason);
+    case(Err("commands unknown"), "The commands could not be read.");
+}
+
+#[test]
+fn the_filter_searches_names() {
+    let mut files = Files::new("filter");
+    for path in [
+        "src/Cart.rs",
+        "src/tax.rs",
+        "target/debug/cart.o",
+        "target/x",
+        "z",
+    ] {
+        files.write("new", path, "x\n");
+    }
+    files.compare();
+    let all = &files.list.changes;
+    let find = |name: &str| all.iter().find(|c| c.path.ends_with(name)).unwrap();
+    let rows = [
+        Row::Change(find("Cart.rs")),
+        Row::Change(find("tax.rs")),
+        Row::Group {
+            path: "target".into(),
+            kind: Kind::Added,
+            files: 2,
+            group: Group::Ignored,
+        },
+        Row::Change(find("z")),
+    ];
+    files.show(&rows, |shown| {
+        shown.size = (80, 24);
+        shown.press(KeyCode::Down);
+        assert_eq!(shown.types("/ca"), None);
+        shown.has(&[
+            "Filter: ca ",
+            "Enter done",
+            "Files with \"ca\"",
+            "2 of 4 match",
+        ]);
+        // The second is a folder that has such a file.
+        shown.has(&["A src/Cart.rs", "A target/ (2 files"]);
+        shown.lacks("tax.rs");
+        // While typing, these are only letters.
+        assert_eq!(shown.types("kdq"), None);
+        shown.has(&["No file fits the filter.", "0 of 4 match"]);
+        for _ in 0..3 {
+            shown.press(KeyCode::Backspace);
+        }
+        shown.types("\n");
+        shown.has(&["Files with \"ca\"", "Esc clear filter"]);
+        // All changes are kept, not only the visible ones.
+        shown.types("k");
+        shown.has(&["This writes all changes", "5 files changed."]);
+        shown.press(KeyCode::Esc);
+        shown.press(KeyCode::Down);
+        shown.press(KeyCode::Enter);
+        shown.has(&["┌ target/ ", "A target/debug/cart.o"]);
+        shown.press(KeyCode::Esc);
+        shown.press(KeyCode::Esc);
+        // The same row stays selected.
+        shown.has(&["tax.rs", "/ filter"]);
+        shown.press(KeyCode::Enter);
+        shown.has(&["┌ target/ "]);
+        shown.press(KeyCode::Esc);
+        shown.types("/zz");
+        shown.press(KeyCode::Esc);
+        shown.lacks("Filter");
+        assert_eq!(shown.types("q"), Some(Answer::Later));
+    });
+}
+
+#[test]
+fn the_filter_also_finds_what_is_folded() {
+    let files = shop("filter-commands");
+    files.show_log(&claude_log(), |shown| {
+        shown.press(KeyCode::Tab);
+        shown.types("/SECRET\n");
+        let lines = shown.inside();
+        assert_eq!(lines.len(), 3, "{lines:#?}");
+        assert!(lines[1].contains("- Claude Code itself"));
+        assert!(lines[2].ends_with("git secret-check"));
+        shown.has(&["1 of 6 match"]);
+        shown.press(KeyCode::Down);
+        shown.press(KeyCode::Enter);
+        shown.has(&["┌ git secret-check ", "Result: exit 128"]);
+        // The files have a filter of their own.
+        shown.press(KeyCode::Tab);
+        shown.has(&["src/cart.rs", "src/tax.rs"]);
+    });
+}
+
+#[test]
+fn arguments_cannot_alter_the_screen() {
+    let files = shop("evil-command");
+    let evil = "\x1b[2J\x1b]0;x\x07\u{202e}\u{9b}1m\r\nnext\t日本";
+    let long = "x".repeat(5000);
+    let deep: Vec<String> = (0..60).map(|i| format!("deep{i}")).collect();
+    let mut script = Script::new();
+    script.start(1, 0, &["bash", "-c", &wrapped(evil)]);
+    script.start(2, 1, &[evil, evil, &long]).end(2, 1);
+    for (pid, name) in (2..).zip(&deep) {
+        script.start(pid + 1, pid, &[name]);
+    }
+    files.show_log(&script.log(), |shown| {
+        shown.press(KeyCode::Tab);
+        for size in [(120, 40), (80, 24), (64, 14)] {
+            shown.size = size;
+            shown.press(KeyCode::Home);
+            for _ in 0..4 {
+                for key in [KeyCode::Enter, KeyCode::End, KeyCode::Esc, KeyCode::Down] {
+                    let text = shown.text();
+                    let bad = |c: char| c != '\n' && (c.is_control() || c == '\u{202e}');
+                    assert!(!text.contains(bad), "{text:?}");
+                    shown.press(key);
+                }
+            }
+        }
+        shown.press(KeyCode::End);
+        // However deep it is, its name is visible.
+        shown.has(&["deep59"]);
+        shown.types(&format!("/{evil}"));
+        let text = shown.text();
+        assert!(
+            !text.contains('\u{202e}') && !text.contains('\x1b'),
+            "{text}"
+        );
+    });
+}
+
+#[test]
+fn a_replaced_command_is_explained() {
+    let files = shop("replaced");
+    let mut script = Script::new();
+    script.start(1, 0, &["sh", "-c", "exec make"]);
+    let mut log = script.log();
+    let mut second = Script::new();
+    second.start(1, 0, &["make"]).end(1, 0);
+    log.records.extend(second.log().records.into_iter().skip(1));
+    files.show_log(&log, |shown| {
+        shown.press(KeyCode::Tab);
+        shown.has(&["replaced"]);
+        shown.press(KeyCode::Enter);
+        shown.has(&["Its process went on to run the next program in the list"]);
+    });
+}
+
+#[test]
+fn a_very_long_list_of_commands_stays_usable() {
+    let files = shop("many-commands");
+    let mut script = Script::new();
+    script.start(1, 0, &["make"]);
+    for pid in 2..20_002 {
+        script
+            .start(pid, 1, &["cc", "-c", &format!("file{pid}.c")])
+            .end(pid, 0);
+    }
+    files.show_log(&script.log(), |shown| {
+        shown.size = (80, 24);
+        shown.press(KeyCode::Tab);
+        shown.has(&["20,001 commands", "1-18 of 20,001"]);
+        shown.press(KeyCode::End);
+        shown.has(&["file20001.c"]);
+        shown.types("/file1999\n");
+        shown.has(&["11 of 20,001 match", "file19999.c"]);
+    });
 }

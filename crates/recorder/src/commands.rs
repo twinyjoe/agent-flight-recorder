@@ -1,5 +1,6 @@
 //! The plain-text list of commands.
 
+use std::borrow::Cow;
 use std::ffi::OsStr;
 use std::io::{self, Write};
 use std::os::unix::ffi::OsStrExt;
@@ -14,43 +15,83 @@ use recorder_core::log::{Command, Log};
 use crate::report::number;
 
 /// Deeper commands are not indented any further.
-const DEPTH_MAX: usize = 20;
+pub const DEPTH_MAX: usize = 20;
+
+/// The commands of a session, prepared for display.
+pub struct List<'a> {
+    /// Claude's commands and what they started, or all commands if Claude's
+    /// cannot be told apart.
+    pub shown: Vec<Entry<'a>>,
+    /// What Claude Code ran for itself, if that can be told apart.
+    pub other: Option<Vec<Entry<'a>>>,
+    project: &'a Path,
+}
+
+impl<'a> List<'a> {
+    /// With `all`, nothing is told apart.
+    pub fn new(log: &'a Log, project: &'a Path, all: bool) -> Self {
+        let entries = commands(log);
+        let split = if all {
+            None
+        } else {
+            claude::split(entries.clone())
+        };
+        let (shown, other) = match split {
+            Some(Split { by_claude, other }) => (by_claude, Some(other)),
+            None => (entries, None),
+        };
+        Self {
+            shown,
+            other,
+            project,
+        }
+    }
+
+    /// Says in a few words how many commands there were.
+    pub fn total(&self) -> String {
+        if self.other.is_none() {
+            return count(self.shown.len(), "command");
+        }
+        let own = self.shown.iter().filter(|entry| entry.depth == 0).count();
+        format!("{} from Claude", count(own, "command"))
+    }
+
+    /// Also says how many programs they started, and how many failed.
+    pub fn summary(&self) -> String {
+        let mut text = self.total();
+        let programs = self.shown.iter().filter(|entry| entry.depth > 0).count();
+        if self.other.is_some() && programs > 0 {
+            text.push_str(&format!(" started {}", count(programs, "program")));
+        }
+        text + &failures(&self.shown)
+    }
+
+    /// Says how much Claude Code ran for itself.
+    pub fn summary_of_other(&self, word: &str) -> Option<String> {
+        let other = self.other.as_ref()?;
+        Some(format!("{}{}", count(other.len(), word), failures(other)))
+    }
+
+    /// The command in one line, and its folder if it is not the project.
+    pub fn describe(&self, entry: &Entry) -> String {
+        match self.written(entry) {
+            Some(text) => with_notes(vec![display::escape(&text)], entry.command, self.project),
+            None => describe(entry.command, self.project),
+        }
+    }
+
+    /// What Claude wrote, if this is a command of Claude's.
+    pub fn written<'e>(&self, entry: &Entry<'e>) -> Option<Cow<'e, OsStr>> {
+        let by_claude = self.other.is_some() && entry.depth == 0;
+        by_claude.then(|| claude::written(entry.command)).flatten()
+    }
+}
 
 /// Says in one line how many commands there were.
 pub fn summary(log: &Log, id: &str) -> String {
-    let entries = commands(log);
-    let everything = (count(entries.len(), "command"), failures(&entries));
-    let (mut text, failures) = match claude::split(entries) {
-        Some(Split { by_claude, .. }) => {
-            let own = by_claude.iter().filter(|entry| entry.depth == 0).count();
-            let mut text = format!("{} from Claude", count(own, "command"));
-            if by_claude.len() > own {
-                let programs = count(by_claude.len() - own, "program");
-                text.push_str(&format!(" started {programs}"));
-            }
-            (text, failures(&by_claude))
-        }
-        None => everything,
-    };
-    text.push_str(&failures);
-    if is_incomplete(log) {
-        text.push_str(". The list is incomplete");
-    }
-    format!("{text}. See `recorder commands {id}`.")
-}
-
-/// Says in a few words how many commands there were, not counting what Claude's
-/// commands started.
-pub fn total(log: &Log) -> String {
-    let entries = commands(log);
-    let all = entries.len();
-    match claude::split(entries) {
-        Some(Split { by_claude, .. }) => {
-            let own = by_claude.iter().filter(|entry| entry.depth == 0).count();
-            format!("{} from Claude", count(own, "command"))
-        }
-        None => count(all, "command"),
-    }
+    let text = List::new(log, Path::new(""), false).summary();
+    let incomplete = missing(log).map_or("", |_| ". The list is incomplete");
+    format!("{text}{incomplete}. See `recorder commands {id}`.")
 }
 
 fn count(count: usize, word: &str) -> String {
@@ -65,8 +106,18 @@ fn failures(entries: &[Entry]) -> String {
     }
 }
 
-pub fn is_incomplete(log: &Log) -> bool {
-    log.lost != Some(Default::default())
+/// Says what is missing from the log of a session that has ended, if anything.
+pub fn missing(log: &Log) -> Option<String> {
+    let Some(lost) = log.lost else {
+        return Some("recording ended before the session did".into());
+    };
+    (lost != Default::default()).then(|| {
+        format!(
+            "{} events are missing, and everything that {} processes did",
+            number(lost.events),
+            number(lost.processes)
+        )
+    })
 }
 
 /// How to list the commands of a session.
@@ -84,66 +135,38 @@ pub struct Options<'a> {
 /// Lists Claude's commands and what they started, or all commands if Claude's
 /// cannot be told apart.
 pub fn print(out: &mut impl Write, log: &Log, options: &Options) -> io::Result<()> {
-    let Options { id, project, .. } = *options;
-    match log.lost {
-        _ if options.running => writeln!(out, "The session is still running.")?,
-        None => writeln!(
-            out,
-            "The list is incomplete: recording ended before the session did."
-        )?,
-        Some(lost) if is_incomplete(log) => writeln!(
-            out,
-            "The list is incomplete: {} events are missing, and everything that {} processes did.",
-            number(lost.events),
-            number(lost.processes)
-        )?,
-        Some(_) => {}
+    if options.running {
+        writeln!(out, "The session is still running.")?;
+    } else if let Some(missing) = missing(log) {
+        writeln!(out, "The list is incomplete: {missing}.")?;
     }
-    writeln!(
-        out,
-        "{:>8}  {:<9}  {:>7}  COMMAND",
-        "TIME", "RESULT", "LASTED"
-    )?;
-    let mut entries = commands(log);
-    let mut other = None;
-    if !options.all
-        && let Some(split) = claude::split(entries.clone())
-    {
-        entries = split.by_claude;
-        other = Some(split.other);
+    writeln!(out, "{HEADING}")?;
+    let list = List::new(log, options.project, options.all);
+    for entry in &list.shown {
+        let indent = "  ".repeat(entry.depth.min(DEPTH_MAX));
+        let text = cut(list.describe(entry), options.limit);
+        writeln!(out, "{}  {indent}{text}", columns(entry))?;
     }
-    for entry in entries {
-        let Entry { command, depth, .. } = entry;
-        let indent = "  ".repeat(depth.min(DEPTH_MAX));
-        let lasted = entry.lasted.map(duration).unwrap_or_default();
-        let written = match other {
-            Some(_) if depth == 0 => claude::written(command),
-            _ => None,
-        };
-        let text = match written {
-            Some(text) => with_notes(vec![display::escape(&text)], command, project),
-            None => describe(command, project),
-        };
+    if let Some(other) = list.summary_of_other("more command") {
         writeln!(
             out,
-            "{:>8}  {:<9}  {lasted:>7}  {indent}{}",
-            clock(command.time),
-            result(entry.result),
-            cut(text, options.limit)
-        )?;
-    }
-    if let Some(other) = other {
-        writeln!(
-            out,
-            "Claude Code itself ran {}{}. See everything with `recorder commands --all {id}`.",
-            count(other.len(), "more command"),
-            failures(&other)
+            "Claude Code itself ran {other}. See everything with `recorder commands --all {}`.",
+            options.id
         )?;
     }
     Ok(())
 }
 
-fn result(outcome: Outcome) -> String {
+pub const HEADING: &str = "    TIME  RESULT      LASTED  COMMAND";
+
+/// What is left of the command in a list.
+pub fn columns(entry: &Entry) -> String {
+    let lasted = entry.lasted.map(duration).unwrap_or_default();
+    let (time, result) = (clock(entry.command.time), result(entry.result));
+    format!("{time:>8}  {result:<9}  {lasted:>7}")
+}
+
+pub fn result(outcome: Outcome) -> String {
     match outcome {
         Outcome::Code(0) => "ok".into(),
         Outcome::Code(code) => format!("exit {code}"),
@@ -203,7 +226,7 @@ fn cut(text: String, limit: Option<usize>) -> String {
 }
 
 /// The time since the start of the session.
-fn clock(nanoseconds: u64) -> String {
+pub fn clock(nanoseconds: u64) -> String {
     let seconds = nanoseconds / 1_000_000_000;
     let (hours, minutes, seconds) = (seconds / 3600, seconds / 60 % 60, seconds % 60);
     if hours > 0 {
