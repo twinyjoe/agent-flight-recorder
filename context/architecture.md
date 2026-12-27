@@ -162,6 +162,12 @@ Delete the session's upper and work directories. The project is not touched. The
 
 One run each, so the times are only a rough guide.
 
+### Real session
+
+Claude Code 2.1.358 on Joe's machine, 2026-12-27, two minutes. All six commands from its Bash tool were in the log with their exact text, and nothing was lost. Of 104 recorded commands, 31 came from those six calls, 72 were Claude Code's own housekeeping, mostly `git`, and one was `claude` itself. 13 of the 16 failures were housekeeping.
+
+The log is not protected from the agent, which runs as the same user: it could stop the helper or edit the log. A stopped helper is reported, an edited log is not.
+
 ### M0 eBPF spike
 
 `spikes/exec/`, run on 2026-12-26 on Joe's machine (kernel 6.8) with `aya` 0.16.0 and `aya-ebpf` 0.3.0. `spikes/exec/check.py` repeats it.

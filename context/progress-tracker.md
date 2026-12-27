@@ -4,7 +4,7 @@ Last updated: 2026-12-27
 
 ## Now
 
-**Phase:** M0 is done: every spike works on Joe's machine. Joe builds locally with Claude Code on the Linux Lite machine. M1, file capture, is done too. Next: M2, the command log. The approved plan is in [m2-plan.md](m2-plan.md). Steps 1 to 4 are done: `recorder run` records commands through the installed helper, and `recorder commands` lists them. The load test lost nothing. Next: the real session of step 5.
+**Phase:** M0 is done: every spike works on Joe's machine. Joe builds locally with Claude Code on the Linux Lite machine. M1, file capture, and M2, the command log, are done too. Next: M3, the review screen, which completes the MVP. It has no plan yet.
 
 - [x] Check existing tools: [comparison](https://claude.ai/artifact/WUW94ai5mh3TxZhp5VF8ES)
 - [x] Joe chose the direction: keep the original plan
@@ -41,7 +41,7 @@ Each one is small and throwaway. Its result goes into `architecture.md`.
 - [x] Install step for capabilities
 - [x] `recorder commands`, and a line with the number of commands after a run
 - [x] Load test: 20,000 short commands and a parallel build, nothing lost
-- [ ] A real Claude Code session with its commands recorded
+- [x] A real Claude Code session with its commands recorded
 
 ## M3: review screen (completes the MVP)
 
@@ -89,10 +89,13 @@ Joe confirmed the four main ones on 2026-12-26; they are under Decisions. These 
 
 - Final name?
 - How long are finished sessions kept?
+- In M3, how should the commands view treat Claude Code's own housekeeping? It was 72 of 104 commands in the real session, and most of the failures.
 - In M4, how should Claude Code's own Bash sandbox and `~/.claude.json` be handled under Landlock?
 
 ## Log
 
+- 2026-12-27: M2 is done. Joe ran a real Claude Code session through `recorder` on a temporary Git project, kept it and reported that nothing looked wrong. The log matched Claude Code's own transcript, and only the expected files changed. The M2 plan was deleted, as planned; `architecture.md` has the lasting facts.
+- 2026-12-27: M2 step 5, first half: the load test lost nothing.
 - 2026-12-27: M2 step 4: `recorder commands [id]`, and the number of commands after a run and in `recorder review`.
 - 2026-12-27: M2 step 3: the command log in `events.jsonl`. It stays after keep or discard, and says so when something is missing.
 - 2026-12-27: M2 step 2: `recorder run` starts the helper, waits for the agent's processes without it, explains how to install it, and has `--no-commands`. Tested with the installed helper: Ctrl-C, Ctrl-Z, a killed helper and a killed recorder.
