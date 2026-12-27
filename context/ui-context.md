@@ -44,6 +44,8 @@ It exits with the agent's exit status, or 128 plus the signal number. If `record
  Tab commands   Enter open   k keep all   d discard all   q decide later
 ```
 
+The screen opens after `run` if stdin and stderr are a terminal, and in `review` if stdout is one as well. With `TERM=dumb`, in a window below 64×14 and for a keep that was interrupted, the plain text and its question appear instead. After the choice, the screen closes and the result is printed as text. What the user has to know before deciding, such as an interrupted recorder, is above the list.
+
 **Files view.** A list and a diff. Letters `A`, `M`, `D` for added, modified, deleted. Binary files show sizes instead of a diff. Gitignored directories collapse to one row with a count **[A]**.
 
 **Commands view.** Time, command, exit status, duration, in start order. Children are indented under their parent. Failed commands are marked. Opening a row shows full arguments, working directory and PID.
@@ -106,20 +108,22 @@ The line after a run counts the same way: "6 commands from Claude started 19 pro
 
 | Key | Action |
 |---|---|
-| Up / Down | Move |
-| Enter | Open the selected row |
+| Up / Down, Page Up / Page Down, Home / End | Move |
+| Enter | Open the selected row. The keys then move in the diff |
+| Left / Right | In the diff, see the rest of long lines, which end with `›` |
 | Esc | Back |
 | Tab | Switch between files and commands |
 | `/` | Filter |
 | `k` | Keep all |
 | `d` | Discard all |
-| `q` | Leave the session pending |
+| `q`, Ctrl-C | Leave the session pending |
 
 `k` is keep, so do not also bind vim-style `j`/`k` movement.
 
 ## Confirmations
 
 - Keep: the user types `keep`, in a question that names the project path, under the list with the number of changes.
+- In the screen, `k` and `d` open a box in which the user types the word. Esc closes it.
 - Discard: cannot be undone, so the user types `discard`. **[A]** Enter, Ctrl-C or the end of the input leave the session pending. Anything else asks again.
 - No changes: nothing is asked, and the session closes as discarded.
 - Conflict: list the files that also changed outside the session, and say to move the user's version away. Keep is unavailable until then; the session stays pending. Where the user may only have deleted a file, or changed something else in a folder, ask once more instead.

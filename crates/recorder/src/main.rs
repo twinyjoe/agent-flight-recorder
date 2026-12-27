@@ -3,6 +3,7 @@
 mod commands;
 mod decide;
 mod report;
+mod screen;
 
 use std::ffi::{OsStr, OsString};
 use std::io::{self, BufWriter, IsTerminal, Write};
@@ -11,12 +12,15 @@ use std::process::ExitCode;
 use std::time::Duration;
 
 use clap::{Parser, Subcommand};
+use recorder_core::changes::{self, ChangeList};
 use recorder_core::helper::INSTALLED;
 use recorder_core::keep::Outcome;
 use recorder_core::project::{self, Warning};
 use recorder_core::run::{self, Missing, Notice};
 use recorder_core::session::{Session, State, Store, Summary};
+use recorder_core::summary::{self, Row};
 use recorder_core::{Error, display};
+use screen::{Answer, Subject};
 
 /// A long list would push the agent's own last words off the screen.
 const ROWS_AFTER_RUN: usize = 40;
@@ -139,7 +143,8 @@ fn run(command: &[OsString], record_commands: bool) -> anyhow::Result<ExitCode> 
     }
     // The agent's exit status matters more than the rest, which `review` can
     // repeat. So report a failure here, but do not return it.
-    if let Err(error) = conclude(&mut io::stderr(), &mut session, ROWS_AFTER_RUN) {
+    let screen = screen::is_possible();
+    if let Err(error) = conclude(&mut io::stderr(), &mut session, &[], screen, ROWS_AFTER_RUN) {
         eprintln!("recorder: {error:#}");
         eprintln!("recorder: see `recorder review {id}`.");
     }
@@ -197,12 +202,21 @@ fn clean_up(store: &Store) {
     }
 }
 
-/// Shows the changes of a session and lets the user decide.
-fn conclude(out: &mut impl Write, session: &mut Session, limit: usize) -> anyhow::Result<()> {
+/// Shows the changes of a session and lets the user decide, in the review screen
+/// or as text. The screen repeats the notices, because it covers them.
+fn conclude(
+    out: &mut impl Write,
+    session: &mut Session,
+    notices: &[String],
+    screen: bool,
+    limit: usize,
+) -> anyhow::Result<()> {
     let id = session.meta().id.clone();
-    match report::print(out, session, limit) {
-        Ok(true) => {}
-        Ok(false) => {
+    let path = PathBuf::from(&session.meta().project.0);
+    let project = short_path(&path, std::env::home_dir());
+    let answer = match changes::read(&path, &session.upper()) {
+        Ok(list) if list.is_empty() => {
+            writeln!(out, "No file changes.")?;
             session.discard()?;
             writeln!(
                 out,
@@ -210,28 +224,118 @@ fn conclude(out: &mut impl Write, session: &mut Session, limit: usize) -> anyhow
             )?;
             return Ok(());
         }
+        Ok(list) => {
+            let rows = summary::rows(&list, &path, &session.upper(), &session.scratch());
+            let shown = if screen {
+                // What is above has to be there when the screen closes again.
+                out.flush()?;
+                show_screen(session, &project, notices, &list, &rows).map(Some)
+            } else {
+                Ok(None)
+            };
+            match shown {
+                Ok(Some(answer)) => {
+                    if answer == Answer::Later {
+                        writeln!(out, "Your files have not changed.")?;
+                    }
+                    answer
+                }
+                Ok(None) => {
+                    report::print(out, &id, &list, &rows, limit)?;
+                    ask_for_answer(out, &project)?
+                }
+                Err(error) => {
+                    writeln!(out, "The review screen cannot be used: {error:#}")?;
+                    report::print(out, &id, &list, &rows, limit)?;
+                    ask_for_answer(out, &project)?
+                }
+            }
+        }
         // The user can still discard them.
-        Err(error) => writeln!(out, "The changes could not be listed: {error:#}")?,
-    }
-    writeln!(out, "Your files have not changed.")?;
-    let project = short_path(Path::new(&session.meta().project.0), std::env::home_dir());
-    let question = format!(
-        "Type \"keep\" to write the changes to {project}, \"discard\" to delete them for good, or \
-         press Enter to decide later"
-    );
-    match ask(out, &question, &["keep", "discard"])? {
-        Some("keep") => keep(out, session, &project)?,
-        Some(_) => {
+        Err(error) => {
+            let error = anyhow::Error::new(error);
+            writeln!(out, "The changes could not be listed: {error:#}")?;
+            ask_for_answer(out, &project)?
+        }
+    };
+    match answer {
+        Answer::Keep => keep(out, session, &project)?,
+        Answer::Discard => {
             session.discard()?;
             writeln!(out, "Discarded the changes of session {id}.")?;
         }
-        None => writeln!(
+        Answer::Later => writeln!(
             out,
             "Session {id} is pending. Decide later with `recorder review {id}`."
         )?,
     }
     out.flush()?;
     Ok(())
+}
+
+fn show_screen(
+    session: &Session,
+    project: &str,
+    notices: &[String],
+    list: &ChangeList,
+    rows: &[Row],
+) -> anyhow::Result<Answer> {
+    let meta = session.meta();
+    let mut notices = notices.to_vec();
+    if let Some((first, others)) = list.unreadable.split_first() {
+        let more = match others.len() {
+            0 => String::new(),
+            more => format!(" and {} more", report::number(more as u64)),
+        };
+        notices.push(format!(
+            "Could not read {}{more}, so changes in there are missing here.",
+            display::path(first)
+        ));
+    }
+    let commands = match session.log() {
+        Ok(Some(log)) => {
+            if commands::is_incomplete(&log) {
+                notices.push("The list of commands is incomplete.".into());
+            }
+            commands::total(&log)
+        }
+        Ok(None) => "commands not recorded".into(),
+        Err(_) => {
+            notices.push("The commands could not be read.".into());
+            "commands unknown".into()
+        }
+    };
+    let command: Vec<String> = meta
+        .command
+        .iter()
+        .map(|arg| display::escape(&arg.0))
+        .collect();
+    screen::show(&Subject {
+        id: &meta.id,
+        command: command.join(" "),
+        project,
+        lasted: meta.ended_at.map(|end| meta.started_at.until(end)),
+        files: report::total(list),
+        commands,
+        notices,
+        rows,
+        list,
+        old: Path::new(&meta.project.0),
+        new: &session.upper(),
+    })
+}
+
+fn ask_for_answer(out: &mut impl Write, project: &str) -> io::Result<Answer> {
+    writeln!(out, "Your files have not changed.")?;
+    let question = format!(
+        "Type \"keep\" to write the changes to {project}, \"discard\" to delete them for good, or \
+         press Enter to decide later"
+    );
+    Ok(match ask(out, &question, &["keep", "discard"])? {
+        Some("keep") => Answer::Keep,
+        Some(_) => Answer::Discard,
+        None => Answer::Later,
+    })
 }
 
 /// Asks, if there is a user to ask.
@@ -326,28 +430,30 @@ fn review(id: Option<String>) -> anyhow::Result<()> {
         }
         State::Running | State::Pending | State::Applying => {
             session.recover()?;
+            let mut notices: Vec<String> = Vec::new();
             if meta.was_cut_off_by_restart() {
-                writeln!(
-                    out,
+                notices.push(
                     "The computer restarted during this session. The agent may not have finished, \
                      and files it wrote last may be empty. Check them before you keep anything."
-                )?;
+                        .into(),
+                );
             } else if meta.ended_at.is_none() {
-                writeln!(
-                    out,
-                    "Its recorder was interrupted, so the agent may not have finished."
-                )?;
+                notices.push(
+                    "Its recorder was interrupted, so the agent may not have finished.".into(),
+                );
             }
             if interrupted == State::Applying && session.meta().state == State::Pending {
-                writeln!(
-                    out,
-                    "Keep was interrupted, so your files were put back as they were."
-                )?;
+                notices
+                    .push("Keep was interrupted, so your files were put back as they were.".into());
+            }
+            for notice in &notices {
+                writeln!(out, "{notice}")?;
             }
             if session.meta().state == State::Applying {
                 finish(&mut out, &mut session)?;
             } else {
-                conclude(&mut out, &mut session, usize::MAX)?;
+                let screen = io::stdout().is_terminal() && screen::is_possible();
+                conclude(&mut out, &mut session, &notices, screen, usize::MAX)?;
             }
         }
     }

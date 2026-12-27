@@ -91,6 +91,16 @@ A rename shows up as a delete plus a create. With `redirect_dir` off, renaming a
 - A changed line ending appears as `\r`, unless every line of both versions has it. A missing line break at the end of the file is marked.
 - `display.rs` makes the text safe: control characters, bytes that are not UTF-8, and characters that are invisible or reorder text appear as codes. Tabs become spaces. A backslash stays single, so `\r` in the source code looks like a line ending; in file names and arguments it is doubled, and there is no such doubt.
 
+### Review screen
+
+`crates/recorder/src/screen.rs` and the files in `screen/`, with `ratatui` 0.30.2 and `crossterm` 0.29. The screen only reads. It returns keep, discard or later, closes, and then the same code as for the text question does the work. So a bug in it cannot damage files, and the result stays visible in the terminal.
+
+- It is drawn on stderr, so stdout can be redirected in `run`. The change list is read before it opens. A thread reads the diffs, only for the selected and the visible rows.
+- Unread keys are thrown away before it opens.
+- The terminal is restored after a decision, an error, a panic and `SIGHUP`, `SIGINT`, `SIGQUIT` or `SIGTERM`. A thread waits for these signals, restores the terminal and lets the signal end the program. The session stays pending.
+- If the screen fails or panics, the text list and question follow.
+- Three problems of `crossterm` 0.29 shape `terminal.rs`. It never returns if the terminal disappears while it reads, so we look for a closed terminal first. A key that arrives together with a new window size gets stuck, so we receive that signal ourselves. Of a pasted text over 1 KB, the rest gets stuck, so we throw it away.
+
 ### Keep
 
 Only `keep.rs` and its helpers `stage.rs` and `tree.rs` write to a project.
@@ -266,9 +276,8 @@ JSON Lines rather than SQLite, because it survives a crash with at most one brok
 ## Workspace **[A]**
 
 ```text
-crates/recorder/          CLI, session lifecycle
+crates/recorder/          CLI, session lifecycle, ratatui review screen
 crates/recorder-core/     overlay, change list, keep/discard, event types, storage
-crates/recorder-tui/      ratatui review screen
 crates/recorder-bpf/      privileged helper
 crates/recorder-ebpf/     kernel-side programs (no_std)
 crates/recorder-common/   formats shared by `recorder-core` and the last two

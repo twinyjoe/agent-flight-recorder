@@ -39,6 +39,20 @@ pub fn summary(log: &Log, id: &str) -> String {
     format!("{text}. See `recorder commands {id}`.")
 }
 
+/// Says in a few words how many commands there were, not counting what Claude's
+/// commands started.
+pub fn total(log: &Log) -> String {
+    let entries = commands(log);
+    let all = entries.len();
+    match claude::split(entries) {
+        Some(Split { by_claude, .. }) => {
+            let own = by_claude.iter().filter(|entry| entry.depth == 0).count();
+            format!("{} from Claude", count(own, "command"))
+        }
+        None => count(all, "command"),
+    }
+}
+
 fn count(count: usize, word: &str) -> String {
     let ending = if count == 1 { "" } else { "s" };
     format!("{} {word}{ending}", number(count as u64))
@@ -51,7 +65,7 @@ fn failures(entries: &[Entry]) -> String {
     }
 }
 
-fn is_incomplete(log: &Log) -> bool {
+pub fn is_incomplete(log: &Log) -> bool {
     log.lost != Some(Default::default())
 }
 
@@ -199,7 +213,7 @@ fn clock(nanoseconds: u64) -> String {
     }
 }
 
-fn duration(nanoseconds: u64) -> String {
+pub fn duration(nanoseconds: u64) -> String {
     let tenths = nanoseconds / 100_000_000;
     match tenths / 10 {
         0..10 => format!("{}.{} s", tenths / 10, tenths % 10),

@@ -92,6 +92,7 @@ fn close_terminal(sandbox: &Sandbox, script: &str, ready: impl Fn(&Sandbox)) {
         .current_dir(&sandbox.project)
         .env("XDG_STATE_HOME", sandbox.root.join("state"))
         .env("HOME", sandbox.root.join("home"))
+        .env("TERM", "dumb")
         .stdin(end())
         .stdout(end())
         .stderr(end())

@@ -60,7 +60,9 @@ impl Sandbox {
             .args(args)
             .current_dir(&self.project)
             .env("XDG_STATE_HOME", self.root.join("state"))
-            .env("HOME", self.root.join("home"));
+            .env("HOME", self.root.join("home"))
+            // Text instead of the review screen, which has its own tests.
+            .env("TERM", "dumb");
         command
     }
 

@@ -95,13 +95,18 @@ impl Timestamp {
 
     /// Time passed since then, or zero if the clock was set back.
     pub fn age(self) -> Duration {
-        let since_epoch = Duration::new(
-            u64::try_from(self.seconds).unwrap_or(0),
-            u32::try_from(self.nanoseconds).unwrap_or(0),
-        );
-        SystemTime::now()
-            .duration_since(SystemTime::UNIX_EPOCH + since_epoch)
-            .unwrap_or_default()
+        self.until(Self::now())
+    }
+
+    /// Time from this moment to a later one, or zero if it is not later.
+    pub fn until(self, later: Self) -> Duration {
+        let since_epoch = |moment: Self| {
+            Duration::new(
+                u64::try_from(moment.seconds).unwrap_or(0),
+                u32::try_from(moment.nanoseconds).unwrap_or(0),
+            )
+        };
+        since_epoch(later).saturating_sub(since_epoch(self))
     }
 }
 

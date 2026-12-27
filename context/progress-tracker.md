@@ -4,7 +4,7 @@ Last updated: 2026-12-27
 
 ## Now
 
-**Phase:** M0 is done: every spike works on Joe's machine. Joe builds locally with Claude Code on the Linux Lite machine. M1, file capture, and M2, the command log, are done too. Next: M3, the review screen, which completes the MVP. The approved plan is in [m3-plan.md](m3-plan.md). Step 1 is done: `recorder commands` shows Claude's own commands first. Step 2 is done: `diff.rs` prepares the diffs. Next: step 3, the screen with files.
+**Phase:** M0 is done: every spike works on Joe's machine. Joe builds locally with Claude Code on the Linux Lite machine. M1, file capture, and M2, the command log, are done too. Next: M3, the review screen, which completes the MVP. The approved plan is in [m3-plan.md](m3-plan.md). Step 1 is done: `recorder commands` shows Claude's own commands first. Step 2 is done: `diff.rs` prepares the diffs. Step 3 is done: the review screen with files, diffs, keep and discard. Next: step 4, the commands view and the remaining states.
 
 - [x] Check existing tools: [comparison](https://claude.ai/artifact/WUW94ai5mh3TxZhp5VF8ES)
 - [x] Joe chose the direction: keep the original plan
@@ -47,9 +47,9 @@ Each one is small and throwaway. Its result goes into `architecture.md`.
 
 - [x] Claude's own commands first, Claude Code's housekeeping only counted, `recorder commands --all`
 - [x] Diffs: text, binary, large and unreadable files, links, line endings
-- [ ] Files view with diff
+- [x] Files view with diff
 - [ ] Commands view
-- [ ] Keep, discard and decide later
+- [x] Keep, discard and decide later
 - [ ] Every state listed in `ui-context.md`
 - [ ] A full real session meets "Done when" in `project-overview.md`
 
@@ -96,6 +96,7 @@ Joe confirmed the four main ones on 2026-12-26; they are under Decisions. These 
 
 ## Log
 
+- 2026-12-27: M3 step 3: the review screen, in `recorder` itself instead of a crate of its own, as in the M3 plan. New keys: Left and Right for long lines, Page Up, Page Down, Home and End. The tests run it in a simulated terminal and found that `crossterm` can lose track of a key when the window changes its size; `architecture.md` has the details.
 - 2026-12-27: M3 step 2: diffs, with `similar` 3.3.0. More invisible characters are now shown as codes everywhere, such as the soft hyphen and the "tag" characters that can hide a message.
 - 2026-12-27: M3 step 1: Claude's commands are recognised and shown without Claude Code's script around them. The real M2 session is now 25 rows instead of 104.
 - 2026-12-27: M3 plan written, after testing `ratatui`, two diff libraries and the recognition of Claude's own commands.

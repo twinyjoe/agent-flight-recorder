@@ -3,29 +3,25 @@
 use std::io::{self, Write};
 use std::path::Path;
 
-use recorder_core::changes::{self, Change, Kind, Node};
+use recorder_core::changes::{Change, ChangeList, Kind, Node};
 use recorder_core::display;
 use recorder_core::keep::{Conflict, Kept, Reason};
-use recorder_core::session::Session;
-use recorder_core::summary::{Group, Row, rows};
+use recorder_core::summary::{Group, Row};
 
-/// Prints what the session changed, at most `limit` rows of it. Returns whether
-/// anything did.
-pub fn print(out: &mut impl Write, session: &Session, limit: usize) -> anyhow::Result<bool> {
-    let project = Path::new(&session.meta().project.0);
-    let list = changes::read(project, &session.upper())?;
-    let rows = rows(&list, project, &session.upper(), &session.scratch());
-    let files = list.changes.iter().map(|change| change.files).sum();
-    match (rows.len(), files) {
-        (0, _) => writeln!(out, "No file changes.")?,
-        (_, 0) => writeln!(out, "Only folders changed:")?,
-        _ => writeln!(out, "{} changed:", count(files))?,
-    }
+/// Prints what the session changed, at most `limit` rows of it.
+pub fn print(
+    out: &mut impl Write,
+    id: &str,
+    list: &ChangeList,
+    rows: &[Row],
+    limit: usize,
+) -> io::Result<()> {
+    let end = if rows.is_empty() { "." } else { ":" };
+    writeln!(out, "{}{end}", total(list))?;
     for row in rows.iter().take(limit) {
         writeln!(out, "  {}", describe(row))?;
     }
     if let Some(more @ 1..) = rows.len().checked_sub(limit) {
-        let id = &session.meta().id;
         writeln!(
             out,
             "  ... and {} more. See `recorder review {id}`.",
@@ -39,7 +35,16 @@ pub fn print(out: &mut impl Write, session: &Session, limit: usize) -> anyhow::R
             display::path(path)
         )?;
     }
-    Ok(!list.is_empty())
+    Ok(())
+}
+
+/// Says in a few words how much changed.
+pub fn total(list: &ChangeList) -> String {
+    match list.changes.iter().map(|change| change.files).sum() {
+        _ if list.changes.is_empty() => "No file changes".into(),
+        0 => "Only folders changed".into(),
+        files => format!("{} changed", count(files)),
+    }
 }
 
 /// Lists why a session cannot be kept as it is.
@@ -98,7 +103,20 @@ fn name(path: &Path) -> String {
     }
 }
 
-fn describe(row: &Row) -> String {
+/// A row in parts. Everything in it is safe to print.
+pub struct Label {
+    pub kind: Kind,
+    pub name: String,
+    /// What there is to say apart from the name, in brackets, or nothing.
+    pub notes: String,
+}
+
+pub fn describe(row: &Row) -> String {
+    let Label { kind, name, notes } = label(row);
+    format!("{} {name}{notes}", letter(kind))
+}
+
+pub fn label(row: &Row) -> Label {
     match row {
         Row::Group {
             path,
@@ -110,15 +128,18 @@ fn describe(row: &Row) -> String {
                 Group::Ignored => "ignored by Git",
                 Group::GitData => "Git data",
             };
-            let path = display::path(path);
-            format!("{} {path}/ ({}, {reason})", letter(*kind), count(*files))
+            Label {
+                kind: *kind,
+                name: format!("{}/", display::path(path)),
+                notes: format!(" ({}, {reason})", count(*files)),
+            }
         }
-        Row::Change(change) => describe_change(change),
+        Row::Change(change) => label_change(change),
     }
 }
 
-fn describe_change(change: &Change) -> String {
-    let mut text = format!("{} ", letter(change.kind));
+fn label_change(change: &Change) -> Label {
+    let mut text = String::new();
     if change.path.as_os_str().is_empty() {
         text.push('.');
     }
@@ -147,13 +168,18 @@ fn describe_change(change: &Change) -> String {
     if let Some((old, new)) = change.mode {
         notes.push(format!("mode {old:03o} to {new:03o}"));
     }
-    if !notes.is_empty() {
-        text.push_str(&format!(" ({})", notes.join(", ")));
+    Label {
+        kind: change.kind,
+        name: text,
+        notes: if notes.is_empty() {
+            String::new()
+        } else {
+            format!(" ({})", notes.join(", "))
+        },
     }
-    text
 }
 
-fn letter(kind: Kind) -> char {
+pub fn letter(kind: Kind) -> char {
     match kind {
         Kind::Added => 'A',
         Kind::Modified => 'M',
@@ -161,7 +187,7 @@ fn letter(kind: Kind) -> char {
     }
 }
 
-fn count(files: u64) -> String {
+pub fn count(files: u64) -> String {
     let word = if files == 1 { "file" } else { "files" };
     format!("{} {word}", number(files))
 }

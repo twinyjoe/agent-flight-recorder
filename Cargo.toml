@@ -16,6 +16,7 @@ publish = false
 anyhow = "1.0.105"
 clap = { version = "4.6.10", features = ["derive"] }
 nix = { version = "0.32.0", features = ["dir", "fs", "mount", "poll", "process", "sched", "signal", "socket", "term", "time", "uio", "user"] }
+ratatui = { version = "0.30.2", default-features = false, features = ["crossterm"] }
 recorder-common = { path = "crates/recorder-common" }
 recorder-core = { path = "crates/recorder-core" }
 serde = { version = "1.0.230", features = ["derive"] }
