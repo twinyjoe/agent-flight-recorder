@@ -142,6 +142,8 @@ fn a_session_without_commands_has_no_log() {
     let sandbox = Sandbox::new("no-log");
     let output = sandbox.run("true");
     assert!(text(&output.stderr).contains("Commands are not recorded."));
+    assert!(!text(&output.stderr).contains("recorder commands"));
+    assert!(listed(&sandbox, &["commands"]).ends_with("Its commands were not recorded.\n"));
     let id = &sandbox.sessions()[0].id;
     assert!(
         sandbox
@@ -160,6 +162,73 @@ fn a_session_without_commands_has_no_log() {
             .join("events.jsonl")
             .exists()
     );
+}
+
+/// What the recorder prints for these arguments.
+fn listed(sandbox: &Sandbox, args: &[&str]) -> String {
+    let output = sandbox.recorder(args).output().unwrap();
+    assert!(output.status.success(), "{}", text(&output.stderr));
+    text(&output.stdout).to_owned()
+}
+
+#[test]
+fn the_commands_are_listed_below_the_one_that_started_them() {
+    let Some(sandbox) = sandbox("listed") else {
+        return;
+    };
+    let long = "x".repeat(300);
+    let script = format!("mkdir s; (cd s; sh -c '/bin/false \"a b\"; :'); /bin/true {long}; :");
+    let output = agent(&sandbox, &script).output().unwrap();
+    let id = sandbox.sessions()[0].id.clone();
+    let summary = format!("5 commands, 1 ended with an error. See `recorder commands {id}`.");
+    let messages = text(&output.stderr);
+    assert!(
+        messages.contains(&format!("has ended. {summary}\n")),
+        "{messages}"
+    );
+    assert!(listed(&sandbox, &["review"]).contains(&summary));
+
+    let all = listed(&sandbox, &["commands"]);
+    assert_eq!(all, listed(&sandbox, &["commands", &id]));
+    // Without the times, which differ, and without the shell itself.
+    let shown: Vec<_> = all
+        .lines()
+        .skip(3)
+        .map(|line| (line[10..19].trim(), &line[30..]))
+        .collect();
+    let last = format!("  /bin/true {long}");
+    let expected = [
+        ("ok", "  mkdir s"),
+        ("ok", "  sh -c '/bin/false \"a b\"; :' (in s)"),
+        ("exit 1", "    /bin/false 'a b' (in s)"),
+        // Only a terminal gets a shortened version.
+        ("ok", &last),
+    ];
+    assert_eq!(shown, expected, "{all}");
+
+    let mut terminal = Terminal::open(sandbox.recorder(&["commands"]));
+    let screen = terminal.finish();
+    assert!(
+        screen.contains("xxx...") && !screen.contains(&long),
+        "{screen}"
+    );
+}
+
+#[test]
+fn a_running_session_can_be_looked_at() {
+    let Some(sandbox) = sandbox("running") else {
+        return;
+    };
+    let mut child = agent(&sandbox, "touch ready; read line")
+        .stdin(Stdio::piped())
+        .spawn()
+        .unwrap();
+    wait_for_file(&sandbox, "ready");
+    let shown = listed(&sandbox, &["commands"]);
+    assert!(shown.contains("The session is still running."), "{shown}");
+    assert!(shown.contains("touch ready"), "{shown}");
+    drop(child.stdin.take());
+    child.wait_with_output().unwrap();
 }
 
 #[test]
@@ -253,4 +322,5 @@ fn the_helper_ends_with_a_killed_recorder() {
     let log = log(&sandbox);
     assert_eq!(log.lost, None);
     assert!(commands(&log).contains(&"touch ready".into()));
+    assert!(listed(&sandbox, &["commands"]).contains("The list is incomplete"));
 }

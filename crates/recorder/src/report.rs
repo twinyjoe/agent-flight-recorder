@@ -167,7 +167,7 @@ fn count(files: u64) -> String {
 }
 
 /// Groups digits by three: 1,204.
-fn number(value: u64) -> String {
+pub fn number(value: u64) -> String {
     let digits = value.to_string();
     let mut out = String::new();
     for (i, digit) in digits.chars().enumerate() {

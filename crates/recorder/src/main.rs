@@ -1,5 +1,6 @@
 //! The `recorder` command.
 
+mod commands;
 mod decide;
 mod report;
 
@@ -19,6 +20,8 @@ use recorder_core::{Error, display};
 
 /// A long list would push the agent's own last words off the screen.
 const ROWS_AFTER_RUN: usize = 40;
+/// Enough to recognise a command, on a screen.
+const COMMAND_LENGTH: usize = 200;
 /// The exit status when `recorder` itself fails.
 const FAILURE: u8 = 125;
 
@@ -48,6 +51,11 @@ enum Command {
         /// The session ID. Without it, the newest pending session
         id: Option<String>,
     },
+    /// List the commands that a session ran
+    Commands {
+        /// The session ID. Without it, the newest session
+        id: Option<String>,
+    },
 }
 
 fn main() -> ExitCode {
@@ -60,6 +68,9 @@ fn main() -> ExitCode {
         Command::List => list().map(|()| ExitCode::SUCCESS),
         Command::Review { id } => {
             report::ignore_closed_pipe(review(id)).map(|()| ExitCode::SUCCESS)
+        }
+        Command::Commands { id } => {
+            report::ignore_closed_pipe(list_commands(id)).map(|()| ExitCode::SUCCESS)
         }
     };
     result.unwrap_or_else(|error| {
@@ -120,6 +131,9 @@ fn run(command: &[OsString], record_commands: bool) -> anyhow::Result<ExitCode> 
     let id = session.meta().id.clone();
     let exit_code = session.meta().exit_code.unwrap_or(FAILURE);
     eprint!("recorder: session {id} has ended. ");
+    if let Some(line) = summarize_commands(&session) {
+        eprintln!("{line}");
+    }
     // The agent's exit status matters more than the rest, which `review` can
     // repeat. So report a failure here, but do not return it.
     if let Err(error) = conclude(&mut io::stderr(), &mut session, ROWS_AFTER_RUN) {
@@ -296,6 +310,9 @@ fn review(id: Option<String>) -> anyhow::Result<()> {
         command.join(" "),
         short_path(Path::new(&meta.project.0), std::env::home_dir()),
     )?;
+    if let Some(line) = summarize_commands(&session) {
+        writeln!(out, "{line}")?;
+    }
     match meta.state {
         State::Kept | State::Discarded => {
             writeln!(
@@ -351,6 +368,52 @@ fn finish(out: &mut impl Write, session: &mut Session) -> anyhow::Result<()> {
         writeln!(out, "Finish it with `recorder review {id}`.")?;
         Ok(())
     }
+}
+
+/// The line about the commands of a session, if they were recorded.
+fn summarize_commands(session: &Session) -> Option<String> {
+    let id = &session.meta().id;
+    match session.log() {
+        Ok(log) => log.map(|log| commands::summary(&log, id)),
+        // The file changes can still be decided on.
+        Err(error) => Some(format!(
+            "The commands could not be read: {:#}.",
+            anyhow::Error::new(error)
+        )),
+    }
+}
+
+fn list_commands(id: Option<String>) -> anyhow::Result<()> {
+    let store = Store::open(&Store::default_root()?)?;
+    let id = match id {
+        Some(id) => id,
+        None => match store.list()?.into_iter().flatten().next() {
+            Some(session) => session.meta.id,
+            None => {
+                println!("No sessions yet.");
+                return Ok(());
+            }
+        },
+    };
+    let (session, log) = store.log(&id)?;
+    let mut out = BufWriter::new(io::stdout().lock());
+    writeln!(
+        out,
+        "Session {id}, {}, in {}",
+        age(session.meta.started_at.age()),
+        short_path(Path::new(&session.meta.project.0), std::env::home_dir()),
+    )?;
+    match log {
+        Some(log) => {
+            let running = session.state() == State::Running;
+            let limit = io::stdout().is_terminal().then_some(COMMAND_LENGTH);
+            let project = Path::new(&session.meta.project.0);
+            commands::print(&mut out, &log, project, running, limit)?;
+        }
+        None => writeln!(out, "Its commands were not recorded.")?,
+    }
+    out.flush()?;
+    Ok(())
 }
 
 fn describe(warning: &Warning) -> String {

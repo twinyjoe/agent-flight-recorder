@@ -318,6 +318,22 @@ impl Store {
         })
     }
 
+    /// Reads the commands of a session without opening it, so this also works
+    /// while it runs. There is no log if the commands were not recorded.
+    pub fn log(&self, id: &str) -> Result<(Summary, Option<Log>)> {
+        if !is_id(OsStr::new(id)) {
+            return Err(Error::InvalidId(id.to_owned()));
+        }
+        let dir = self.sessions.join(id);
+        if !dir.exists() {
+            return Err(Error::NotFound(id.to_owned()));
+        }
+        let summary = summary(&dir)?;
+        let recorded = summary.meta.records_commands;
+        let log = recorded.then(|| log::read(&dir)).transpose()?;
+        Ok((summary, log))
+    }
+
     /// All sessions, newest first. An unreadable one is reported in its place
     /// at the end, so that it does not hide the others.
     pub fn list(&self) -> Result<Vec<Result<Summary>>> {

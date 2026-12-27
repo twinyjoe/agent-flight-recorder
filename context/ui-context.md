@@ -15,6 +15,7 @@ The whole interface is a terminal. **[A]** marks an assumption.
 | `recorder run [--no-commands] <command> [args]` | Record a session, then review it. With the option, only file changes |
 | `recorder list` **[A]** | List sessions and their state |
 | `recorder review [id]` **[A]** | Reopen a pending session, or read a finished one |
+| `recorder commands [id]` | List the commands of a session, by default the newest. Works while it runs |
 
 `list` and `review` are not in the brief. They are needed so that a pending session can be reached after a crash or a quit.
 
@@ -61,6 +62,32 @@ Printed after a run, at most 40 rows, and in full by `recorder review`:
 ```
 
 A new folder is shown only through its contents, unless it is empty.
+
+### Plain-text command list (M2)
+
+After a run and in `recorder review`, one line comes before the file changes:
+
+```text
+38 commands, 2 ended with an error. See `recorder commands 7f3a`.
+```
+
+`recorder commands` lists them, each below the one that started it:
+
+```text
+Session 7f3a, 14 min ago, in ~/code/shop
+    TIME  RESULT      LASTED  COMMAND
+    0:00  ok          14 min  claude
+    0:12  replaced     0.0 s    bash -c 'npm test'
+    0:12  exit 1       3.2 s      npm test
+    0:14  SIGKILL      0.4 s        node run.js (in tests)
+    0:20  ok           0.0 s    [/usr/bin/rm] ls old.txt
+```
+
+- TIME counts from the start of the session. LASTED is empty and RESULT is `?` when the log does not say.
+- `replaced`: the process went on to run another program, which is right below it.
+- The working directory is shown when it is not the project.
+- A name in brackets is the real program, when the command calls itself something else.
+- On a terminal, commands are cut after 200 characters. Elsewhere they are complete.
 
 ## Keys **[A]**
 

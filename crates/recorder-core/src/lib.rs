@@ -5,6 +5,7 @@ mod commands;
 pub mod display;
 mod error;
 pub mod helper;
+pub mod history;
 mod journal;
 pub mod keep;
 pub mod log;
