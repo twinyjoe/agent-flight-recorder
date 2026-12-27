@@ -97,6 +97,7 @@ Joe confirmed the four main ones on 2026-12-26; they are under Decisions. These 
 
 ## Log
 
+- 2026-12-27: README for GitHub, with two pictures in `docs/` drawn from the real screen in a scripted demo session. The install steps were tried in a temporary folder, except the two `sudo` commands, which CI runs. Update the pictures when the review screen changes.
 - 2026-12-27: M3 is done, and with it the MVP. Joe ran a real Claude Code session on a temporary Git project, kept it and was satisfied. No events were lost, the log has both of Claude's commands as in Claude Code's own transcript, and the project has the expected edit, new files, deletion and executable script. Discard, crashes, links and "unchanged until keep" were not part of this session; tests cover them, and M1 had a real session that was discarded. The M3 plan was deleted, as planned; `architecture.md` and `ui-context.md` have the lasting facts.
 - 2026-12-27: M3 step 4: the commands view, with everything about a command when it is opened, and the filter. The filter also searches what is folded, so that nothing can hide there.
 - 2026-12-27: Fixed two causes of tests that sometimes failed on a busy machine. Opening a session could report it as in use while something only looked at it, which could also happen to users. And some tests ended the recorder or its helper before the expected command was in the log.

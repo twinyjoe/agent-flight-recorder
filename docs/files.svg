@@ -1,0 +1,46 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 906 434" width="906" height="434" role="img" aria-label="The review screen: changed files on the left, the diff of the selected file on the right">
+<title>The review screen: changed files on the left, the diff of the selected file on the right</title><rect width="100%" height="100%" rx="9" fill="#1b1f27"/>
+<circle cx="18" cy="17" r="5.5" fill="#ff5f57"/>
+<circle cx="36" cy="17" r="5.5" fill="#febc2e"/>
+<circle cx="54" cy="17" r="5.5" fill="#28c840"/>
+<g font-family="ui-monospace,SFMono-Regular,Menlo,Consolas,'DejaVu Sans Mono',monospace" font-size="14" xml:space="preserve">
+<text x="24.4" y="52" textLength="361.2" lengthAdjust="spacingAndGlyphs" fill="#d5dae3">Session 5a81 · claude · ~/code/shop · 4.0 s</text>
+<text x="24.4" y="71" textLength="688.8" lengthAdjust="spacingAndGlyphs" fill="#d5dae3">6 files changed · 3 commands from Claude started 5 programs, 2 ended with an error</text>
+<text x="32.8" y="90" textLength="42.0" lengthAdjust="spacingAndGlyphs" fill="#d5dae3" font-weight='bold'>Files</text>
+<text x="385.6" y="90" textLength="92.4" lengthAdjust="spacingAndGlyphs" fill="#d5dae3">src/cart.py</text>
+<text x="24.4" y="109" textLength="8.4" lengthAdjust="spacingAndGlyphs" fill="#a5d66f">A</text>
+<text x="41.2" y="109" textLength="268.8" lengthAdjust="spacingAndGlyphs" fill="#d5dae3">build/ (3 files, ignored by Git)</text>
+<text x="385.6" y="109" textLength="235.2" lengthAdjust="spacingAndGlyphs" fill="#d5dae3">1   &quot;&quot;&quot;The shopping cart.&quot;&quot;&quot;</text>
+<text x="24.4" y="128" textLength="8.4" lengthAdjust="spacingAndGlyphs" fill="#f07178">D</text>
+<text x="41.2" y="128" textLength="75.6" lengthAdjust="spacingAndGlyphs" fill="#d5dae3">notes.txt</text>
+<text x="343.6" y="128" textLength="16.8" lengthAdjust="spacingAndGlyphs" fill="#f07178">-1</text>
+<text x="385.6" y="128" textLength="8.4" lengthAdjust="spacingAndGlyphs" fill="#d5dae3">2</text>
+<rect x="24.4" y="133" width="16.8" height="19" fill="#f2c55c"/>
+<text x="24.4" y="147" textLength="8.4" lengthAdjust="spacingAndGlyphs" fill="#1b1f27">M</text>
+<rect x="41.2" y="133" width="268.8" height="19" fill="#d5dae3"/>
+<text x="41.2" y="147" textLength="92.4" lengthAdjust="spacingAndGlyphs" fill="#1b1f27">src/cart.py</text>
+<rect x="310.0" y="133" width="25.2" height="19" fill="#a5d66f"/>
+<text x="318.4" y="147" textLength="16.8" lengthAdjust="spacingAndGlyphs" fill="#1b1f27">+6</text>
+<rect x="335.2" y="133" width="25.2" height="19" fill="#f07178"/>
+<text x="343.6" y="147" textLength="16.8" lengthAdjust="spacingAndGlyphs" fill="#1b1f27">-1</text>
+<text x="385.6" y="147" textLength="151.2" lengthAdjust="spacingAndGlyphs" fill="#a5d66f">3 + TAX_RATE = 0.2</text>
+<text x="24.4" y="166" textLength="8.4" lengthAdjust="spacingAndGlyphs" fill="#a5d66f">A</text>
+<text x="41.2" y="166" textLength="151.2" lengthAdjust="spacingAndGlyphs" fill="#d5dae3">tests/test_cart.py</text>
+<text x="335.2" y="166" textLength="25.2" lengthAdjust="spacingAndGlyphs" fill="#a5d66f">+10</text>
+<text x="385.6" y="166" textLength="25.2" lengthAdjust="spacingAndGlyphs" fill="#a5d66f">4 +</text>
+<text x="385.6" y="185" textLength="8.4" lengthAdjust="spacingAndGlyphs" fill="#d5dae3">5</text>
+<text x="385.6" y="204" textLength="126.0" lengthAdjust="spacingAndGlyphs" fill="#d5dae3">6   class Cart:</text>
+<text x="385.6" y="223" textLength="226.8" lengthAdjust="spacingAndGlyphs" fill="#d5dae3">7       def __init__(self):</text>
+<text x="377.2" y="242" textLength="25.2" lengthAdjust="spacingAndGlyphs" fill="#d5dae3">···</text>
+<text x="377.2" y="261" textLength="310.8" lengthAdjust="spacingAndGlyphs" fill="#d5dae3">11           self.items.append(price)</text>
+<text x="377.2" y="280" textLength="16.8" lengthAdjust="spacingAndGlyphs" fill="#d5dae3">12</text>
+<text x="377.2" y="299" textLength="210.0" lengthAdjust="spacingAndGlyphs" fill="#d5dae3">13       def total(self):</text>
+<text x="377.2" y="318" textLength="294.0" lengthAdjust="spacingAndGlyphs" fill="#f07178">12 -         return sum(self.items)</text>
+<text x="377.2" y="337" textLength="403.2" lengthAdjust="spacingAndGlyphs" fill="#a5d66f">14 +         return sum(self.items) + self.tax()</text>
+<text x="377.2" y="356" textLength="33.6" lengthAdjust="spacingAndGlyphs" fill="#a5d66f">15 +</text>
+<text x="377.2" y="375" textLength="193.2" lengthAdjust="spacingAndGlyphs" fill="#a5d66f">16 +     def tax(self):</text>
+<text x="788.8" y="394" textLength="84.0" lengthAdjust="spacingAndGlyphs" fill="#d5dae3">1-15 of 16</text>
+<text x="24.4" y="413" textLength="688.8" lengthAdjust="spacingAndGlyphs" fill="#d5dae3">Tab commands   Enter open   / filter   k keep all   d discard all   q decide later</text>
+<path d="M377.2 85.5H373.0V95M486.4 85.5H494.8M494.8 85.5H503.2M503.2 85.5H511.6M511.6 85.5H520.0M520.0 85.5H528.4M528.4 85.5H536.8M536.8 85.5H545.2M545.2 85.5H553.6M553.6 85.5H562.0M562.0 85.5H570.4M570.4 85.5H578.8M578.8 85.5H587.2M587.2 85.5H595.6M595.6 85.5H604.0M604.0 85.5H612.4M612.4 85.5H620.8M620.8 85.5H629.2M629.2 85.5H637.6M637.6 85.5H646.0M646.0 85.5H654.4M654.4 85.5H662.8M662.8 85.5H671.2M671.2 85.5H679.6M679.6 85.5H688.0M688.0 85.5H696.4M696.4 85.5H704.8M704.8 85.5H713.2M713.2 85.5H721.6M721.6 85.5H730.0M730.0 85.5H738.4M738.4 85.5H746.8M746.8 85.5H755.2M755.2 85.5H763.6M763.6 85.5H772.0M772.0 85.5H780.4M780.4 85.5H788.8M788.8 85.5H797.2M797.2 85.5H805.6M805.6 85.5H814.0M814.0 85.5H822.4M822.4 85.5H830.8M830.8 85.5H839.2M839.2 85.5H847.6M847.6 85.5H856.0M856.0 85.5H864.4M864.4 85.5H872.8M872.8 85.5H881.2M881.2 85.5H885.4V95M373.0 95V114M885.4 95V114M373.0 114V133M885.4 114V133M373.0 133V152M885.4 133V152M373.0 152V171M885.4 152V171M373.0 171V190M885.4 171V190M373.0 190V209M885.4 190V209M373.0 209V228M885.4 209V228M373.0 228V247M885.4 228V247M373.0 247V266M885.4 247V266M373.0 266V285M885.4 266V285M373.0 285V304M885.4 285V304M373.0 304V323M885.4 304V323M373.0 323V342M885.4 323V342M373.0 342V361M885.4 342V361M373.0 361V380M885.4 361V380M377.2 389.5H373.0V380M377.2 389.5H385.6M385.6 389.5H394.0M394.0 389.5H402.4M402.4 389.5H410.8M410.8 389.5H419.2M419.2 389.5H427.6M427.6 389.5H436.0M436.0 389.5H444.4M444.4 389.5H452.8M452.8 389.5H461.2M461.2 389.5H469.6M469.6 389.5H478.0M478.0 389.5H486.4M486.4 389.5H494.8M494.8 389.5H503.2M503.2 389.5H511.6M511.6 389.5H520.0M520.0 389.5H528.4M528.4 389.5H536.8M536.8 389.5H545.2M545.2 389.5H553.6M553.6 389.5H562.0M562.0 389.5H570.4M570.4 389.5H578.8M578.8 389.5H587.2M587.2 389.5H595.6M595.6 389.5H604.0M604.0 389.5H612.4M612.4 389.5H620.8M620.8 389.5H629.2M629.2 389.5H637.6M637.6 389.5H646.0M646.0 389.5H654.4M654.4 389.5H662.8M662.8 389.5H671.2M671.2 389.5H679.6M679.6 389.5H688.0M688.0 389.5H696.4M696.4 389.5H704.8M704.8 389.5H713.2M713.2 389.5H721.6M721.6 389.5H730.0M730.0 389.5H738.4M738.4 389.5H746.8M746.8 389.5H755.2M755.2 389.5H763.6M763.6 389.5H772.0M772.0 389.5H780.4M881.2 389.5H885.4V380" stroke="#566072" stroke-width="1" fill="none"/>
+<path d="M24.4 85.5H20.2V95M83.2 85.5H91.6M91.6 85.5H100.0M100.0 85.5H108.4M108.4 85.5H116.8M116.8 85.5H125.2M125.2 85.5H133.6M133.6 85.5H142.0M142.0 85.5H150.4M150.4 85.5H158.8M158.8 85.5H167.2M167.2 85.5H175.6M175.6 85.5H184.0M184.0 85.5H192.4M192.4 85.5H200.8M200.8 85.5H209.2M209.2 85.5H217.6M217.6 85.5H226.0M226.0 85.5H234.4M234.4 85.5H242.8M242.8 85.5H251.2M251.2 85.5H259.6M259.6 85.5H268.0M268.0 85.5H276.4M276.4 85.5H284.8M284.8 85.5H293.2M293.2 85.5H301.6M301.6 85.5H310.0M310.0 85.5H318.4M318.4 85.5H326.8M326.8 85.5H335.2M335.2 85.5H343.6M343.6 85.5H352.0M352.0 85.5H360.4M360.4 85.5H364.6V95M20.2 95V114M364.6 95V114M20.2 114V133M364.6 114V133M20.2 133V152M364.6 133V152M20.2 152V171M364.6 152V171M20.2 171V190M364.6 171V190M20.2 190V209M364.6 190V209M20.2 209V228M364.6 209V228M20.2 228V247M364.6 228V247M20.2 247V266M364.6 247V266M20.2 266V285M364.6 266V285M20.2 285V304M364.6 285V304M20.2 304V323M364.6 304V323M20.2 323V342M364.6 323V342M20.2 342V361M364.6 342V361M20.2 361V380M364.6 361V380M24.4 389.5H20.2V380M24.4 389.5H32.8M32.8 389.5H41.2M41.2 389.5H49.6M49.6 389.5H58.0M58.0 389.5H66.4M66.4 389.5H74.8M74.8 389.5H83.2M83.2 389.5H91.6M91.6 389.5H100.0M100.0 389.5H108.4M108.4 389.5H116.8M116.8 389.5H125.2M125.2 389.5H133.6M133.6 389.5H142.0M142.0 389.5H150.4M150.4 389.5H158.8M158.8 389.5H167.2M167.2 389.5H175.6M175.6 389.5H184.0M184.0 389.5H192.4M192.4 389.5H200.8M200.8 389.5H209.2M209.2 389.5H217.6M217.6 389.5H226.0M226.0 389.5H234.4M234.4 389.5H242.8M242.8 389.5H251.2M251.2 389.5H259.6M259.6 389.5H268.0M268.0 389.5H276.4M276.4 389.5H284.8M284.8 389.5H293.2M293.2 389.5H301.6M301.6 389.5H310.0M310.0 389.5H318.4M318.4 389.5H326.8M326.8 389.5H335.2M335.2 389.5H343.6M343.6 389.5H352.0M352.0 389.5H360.4M360.4 389.5H364.6V380" stroke="#8b95a7" stroke-width="1.4" fill="none"/>
+</g></svg>
