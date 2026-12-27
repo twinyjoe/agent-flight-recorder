@@ -82,6 +82,15 @@ A file that was only touched, with the same content and mode, is not a change. L
 
 A rename shows up as a delete plus a create. With `redirect_dir` off, renaming a directory that exists in the project returns `EXDEV`; `mv` falls back to copying, but some programs will report an error.
 
+### Diffs
+
+`diff.rs` compares the project's version of a file, as it is now, with the agent's. It opens both without following links. `similar` 3.3.0 does the comparison, chosen because it can stop after a time limit; the result is then still right, but longer than necessary.
+
+- Files over 2 MB are not compared, and files with a zero byte count as binary. For both, only the sizes are known.
+- The limits are 0.3 s per file, 10,000 lines and 2,000 characters per line. What is left out is marked, and the added and removed lines are still counted in full.
+- A changed line ending appears as `\r`, unless every line of both versions has it. A missing line break at the end of the file is marked.
+- `display.rs` makes the text safe: control characters, bytes that are not UTF-8, and characters that are invisible or reorder text appear as codes. Tabs become spaces. A backslash stays single, so `\r` in the source code looks like a line ending; in file names and arguments it is doubled, and there is no such doubt.
+
 ### Keep
 
 Only `keep.rs` and its helpers `stage.rs` and `tree.rs` write to a project.

@@ -4,7 +4,7 @@ Last updated: 2026-12-27
 
 ## Now
 
-**Phase:** M0 is done: every spike works on Joe's machine. Joe builds locally with Claude Code on the Linux Lite machine. M1, file capture, and M2, the command log, are done too. Next: M3, the review screen, which completes the MVP. The approved plan is in [m3-plan.md](m3-plan.md). Step 1 is done: `recorder commands` shows Claude's own commands first. Next: step 2, diffs.
+**Phase:** M0 is done: every spike works on Joe's machine. Joe builds locally with Claude Code on the Linux Lite machine. M1, file capture, and M2, the command log, are done too. Next: M3, the review screen, which completes the MVP. The approved plan is in [m3-plan.md](m3-plan.md). Step 1 is done: `recorder commands` shows Claude's own commands first. Step 2 is done: `diff.rs` prepares the diffs. Next: step 3, the screen with files.
 
 - [x] Check existing tools: [comparison](https://claude.ai/artifact/WUW94ai5mh3TxZhp5VF8ES)
 - [x] Joe chose the direction: keep the original plan
@@ -46,6 +46,7 @@ Each one is small and throwaway. Its result goes into `architecture.md`.
 ## M3: review screen (completes the MVP)
 
 - [x] Claude's own commands first, Claude Code's housekeeping only counted, `recorder commands --all`
+- [x] Diffs: text, binary, large and unreadable files, links, line endings
 - [ ] Files view with diff
 - [ ] Commands view
 - [ ] Keep, discard and decide later
@@ -95,6 +96,7 @@ Joe confirmed the four main ones on 2026-12-26; they are under Decisions. These 
 
 ## Log
 
+- 2026-12-27: M3 step 2: diffs, with `similar` 3.3.0. More invisible characters are now shown as codes everywhere, such as the soft hyphen and the "tag" characters that can hide a message.
 - 2026-12-27: M3 step 1: Claude's commands are recognised and shown without Claude Code's script around them. The real M2 session is now 25 rows instead of 104.
 - 2026-12-27: M3 plan written, after testing `ratatui`, two diff libraries and the recognition of Claude's own commands.
 - 2026-12-27: M2 is done. Joe ran a real Claude Code session through `recorder` on a temporary Git project, kept it and reported that nothing looked wrong. The log matched Claude Code's own transcript, and only the expected files changed. The M2 plan was deleted, as planned; `architecture.md` has the lasting facts.

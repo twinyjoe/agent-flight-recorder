@@ -3,6 +3,7 @@
 pub mod changes;
 pub mod claude;
 mod commands;
+pub mod diff;
 pub mod display;
 mod error;
 pub mod helper;
