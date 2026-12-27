@@ -95,13 +95,13 @@ fn run(command: &[OsString], record_commands: bool) -> anyhow::Result<ExitCode> 
         record_commands.then_some(Path::new(INSTALLED)),
         |session| {
             let commands = if record_commands {
-                "Commands are recorded, but not stored yet."
+                ""
             } else {
-                "Commands are not recorded."
+                " Commands are not recorded."
             };
             eprintln!(
                 "recorder: recording session {} in {shown}. Your files change only if you keep \
-                 them. {commands}",
+                 them.{commands}",
                 session.meta().id
             );
         },
@@ -162,6 +162,10 @@ fn describe_missing(missing: Missing) -> String {
         Missing::Rest => "the helper that records commands ended too early, so the commands after \
              that are missing. File changes are not affected."
             .into(),
+        Missing::Unwritten(kind) => format!(
+            "the command log could not be written ({kind}), so the commands after that are \
+             missing. File changes are not affected."
+        ),
         Missing::Some { events, processes } => format!(
             "commands came too fast to record all of them. Missing are {events} events, and \
              everything that {processes} processes did. File changes are not affected."

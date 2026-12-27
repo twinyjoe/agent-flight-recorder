@@ -133,6 +133,24 @@ Delete the session's upper and work directories. The project is not touched. The
 - Rust eBPF programs cannot use CO-RE relocations, so they do not adapt to a kernel's struct layout by themselves. The loader reads the field offsets it needs from `/sys/kernel/btf/vmlinux` at start and passes them in as read-only globals. If a field is missing, it stops and says which.
 - The working directory is built by walking up the directory entries and across mounts, inside the kernel program. The helper function that returns a path is not allowed in these tracepoints.
 
+### Log format
+
+`events.jsonl` has one JSON object per line. `time` is in nanoseconds since the first line, which holds the clock time.
+
+```json
+{"type":"start","format_version":1,"at":{"seconds":1798358400,"nanoseconds":0}}
+{"type":"fork","time":81200000,"pid":4210,"parent":4200}
+{"type":"exec","time":81900000,"pid":4210,"parent":4200,"file":"/usr/bin/npm","args":["npm","test"],"cwd":"/home/joe/code/shop"}
+{"type":"exit","time":95100000,"pid":4210,"code":1}
+{"type":"end","lost_events":0,"lost_processes":0}
+```
+
+- `exit` has `code` or `signal`. Values that were cut are marked with `file_cut`, `args_cut`, `args_unreadable` or `cwd_cut`; of a long working directory, the innermost folders are kept.
+- A process that runs several programs in a row has several `exec` lines and one `exit`, which belongs to the last one.
+- Every line is written at once, so a crash of `recorder` loses at most half a line. Readers skip that, and lines of an unknown type.
+- Without an `end` line, the log is incomplete: the helper or `recorder` ended too early, or the disk was full. After a failed write, nothing more is written, because a gap in the middle would go unnoticed.
+- `records_commands` in `meta.json` says whether there is a log. Sessions from before M2 lack that field and have none.
+
 ### M0 eBPF spike
 
 `spikes/exec/`, run on 2026-12-26 on Joe's machine (kernel 6.8) with `aya` 0.16.0 and `aya-ebpf` 0.3.0. `spikes/exec/check.py` repeats it.
@@ -197,7 +215,7 @@ Facts that shape this:
 ```text
 meta.json       command, project path, start and end time, state, format version
 lock            held by `recorder` while it works on the session
-events.jsonl    one event per line, append-only
+events.jsonl    the command log, append-only; stays after keep or discard
 upper/  work/   overlay directories, removed after keep or discard
 journal.jsonl   progress of a keep
 ```

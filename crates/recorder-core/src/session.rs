@@ -16,6 +16,7 @@ use serde::{Deserialize, Serialize};
 use crate::error::IoContext;
 use crate::journal::JOURNAL;
 use crate::keep::{self, Outcome};
+use crate::log::{self, EVENTS, Log};
 use crate::{Error, RawText, Result, remove, run};
 
 pub const FORMAT_VERSION: u32 = 1;
@@ -118,6 +119,9 @@ pub struct Meta {
     /// The agent's exit status, as a shell would report it.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub exit_code: Option<u8>,
+    /// Whether there is a command log. Sessions from before it existed have none.
+    #[serde(default)]
+    pub records_commands: bool,
     pub state: State,
 }
 
@@ -192,7 +196,12 @@ impl Store {
 
     /// Creates a session in the `running` state and locks it. It is prepared
     /// under another name, so that nobody sees it half finished.
-    pub fn create(&self, command: &[OsString], project: &Path) -> Result<Session> {
+    pub fn create(
+        &self,
+        command: &[OsString],
+        project: &Path,
+        records_commands: bool,
+    ) -> Result<Session> {
         let mut id = random_id()?;
         let hidden = self.hidden(&id);
         DirBuilder::new()
@@ -217,6 +226,7 @@ impl Store {
                 started_at,
                 ended_at: None,
                 exit_code: None,
+                records_commands,
                 state: State::Running,
             };
             write_meta(&hidden, &meta)?;
@@ -384,10 +394,16 @@ impl Session {
         for path in [work.join("work"), work, self.upper()] {
             ignore_missing(fs::remove_dir(&path)).context("remove", &path)?;
         }
-        for path in [self.dir.join(META), self.dir.join(LOCK)] {
+        for path in [EVENTS, META, LOCK].map(|name| self.dir.join(name)) {
             ignore_missing(fs::remove_file(&path)).context("remove", &path)?;
         }
         fs::remove_dir(&self.dir).context("remove", &self.dir)
+    }
+
+    /// The commands of this session, or `None` if they were not recorded.
+    pub fn log(&self) -> Result<Option<Log>> {
+        let recorded = self.meta.records_commands;
+        recorded.then(|| log::read(&self.dir)).transpose()
     }
 
     /// Records the end of the agent. The session now waits for a decision.
@@ -658,7 +674,7 @@ mod tests {
         fn create(&self) -> Session {
             let command = ["claude".into(), "--help".into()];
             self.store
-                .create(&command, Path::new("/code/shop"))
+                .create(&command, Path::new("/code/shop"), false)
                 .unwrap()
         }
 
@@ -696,7 +712,7 @@ mod tests {
     fn names_that_are_not_unicode_survive() {
         let test = TestStore::new();
         let project = Path::new(OsStr::from_bytes(b"/code/\xff\xfe"));
-        let session = test.store.create(&["a\nb".into()], project).unwrap();
+        let session = test.store.create(&["a\nb".into()], project, false).unwrap();
         let (id, meta) = (session.meta().id.clone(), session.meta().clone());
         drop(session);
         let read = test.store.session(&id).unwrap();

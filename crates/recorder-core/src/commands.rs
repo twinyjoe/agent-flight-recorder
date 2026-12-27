@@ -1,4 +1,4 @@
-//! Receives the commands of a session from the helper while the agent runs.
+//! Writes the commands of a session to its log while the agent runs.
 
 use std::sync::Arc;
 use std::sync::mpsc::{Receiver, channel};
@@ -7,10 +7,11 @@ use std::time::Duration;
 
 use nix::sys::signal::{Signal, kill};
 use nix::unistd::Pid;
-use recorder_common::message::{Lost, Message};
+use recorder_common::message::Message;
 
 use crate::Result;
 use crate::helper::Helper;
+use crate::log::Writer;
 use crate::run::Missing;
 
 /// How long the helper gets to send what is left. It needs far less, unless it
@@ -21,16 +22,16 @@ pub(crate) struct Recording {
     helper: Arc<Helper>,
     /// `None` once the helper's process has been collected.
     process: Option<Pid>,
-    /// Gets the lost counts at the end, or `None` if there was no proper end.
-    end: Receiver<Option<Lost>>,
+    /// Gets what is missing from the log, once it is finished.
+    end: Receiver<Option<Missing>>,
     /// What came from `end`, once the recording was stopped.
-    stopped: Option<Option<Lost>>,
+    stopped: Option<Option<Missing>>,
 }
 
 impl Recording {
     /// Call this only once the agent has started: until then, the agent's own
     /// process reads from the helper.
-    pub(crate) fn new(helper: Helper) -> Self {
+    pub(crate) fn new(helper: Helper, log: Writer) -> Self {
         // Process IDs always fit.
         let process = Some(Pid::from_raw(helper.id().cast_signed()));
         let helper = Arc::new(helper);
@@ -38,7 +39,7 @@ impl Recording {
         let source = Arc::clone(&helper);
         thread::spawn(move || {
             // Nobody listens any more if the session has failed.
-            let _ = sender.send(receive_all(&source));
+            let _ = sender.send(write_all(&source, log));
         });
         Self {
             helper,
@@ -69,7 +70,7 @@ impl Recording {
                 // It may have ended by now, which is just as good.
                 let _ = kill(process, Signal::SIGKILL);
             }
-            None
+            Some(Missing::Rest)
         });
         self.stopped = Some(end);
         Ok(())
@@ -77,28 +78,29 @@ impl Recording {
 
     /// Something still ran after the recording was stopped.
     pub(crate) fn note_unrecorded(&mut self) {
-        self.stopped = Some(None);
+        self.stopped = Some(Some(Missing::Rest));
     }
 
     /// What was not recorded, once the session has ended.
     pub(crate) fn missing(&self) -> Option<Missing> {
-        match self.stopped.flatten() {
-            Some(Lost {
-                events: 0,
-                processes: 0,
-            }) => None,
-            Some(Lost { events, processes }) => Some(Missing::Some { events, processes }),
-            None => Some(Missing::Rest),
-        }
+        // If it was never stopped, the helper ended before the agent did.
+        self.stopped.unwrap_or(Some(Missing::Rest))
     }
 }
 
-fn receive_all(helper: &Helper) -> Option<Lost> {
+/// Returns what is missing from the log.
+fn write_all(helper: &Helper, mut log: Writer) -> Option<Missing> {
     loop {
         match helper.receive() {
-            Ok(Some(Message::Event(_))) => {}
-            Ok(Some(Message::End(lost))) => return Some(lost),
-            _ => return None,
+            Ok(Some(Message::Event(event))) => log.event(event),
+            Ok(Some(Message::End(lost))) => {
+                return match log.finish(lost) {
+                    Err(kind) => Some(Missing::Unwritten(kind)),
+                    Ok(()) => Missing::from_counts(lost),
+                };
+            }
+            // The log then has no end, which marks it as incomplete.
+            _ => return Some(Missing::Rest),
         }
     }
 }

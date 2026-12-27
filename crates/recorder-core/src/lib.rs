@@ -7,6 +7,7 @@ mod error;
 pub mod helper;
 mod journal;
 pub mod keep;
+pub mod log;
 mod overlay;
 pub mod project;
 mod remove;

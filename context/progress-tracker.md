@@ -4,7 +4,7 @@ Last updated: 2026-12-27
 
 ## Now
 
-**Phase:** M0 is done: every spike works on Joe's machine. Joe builds locally with Claude Code on the Linux Lite machine. M1, file capture, is done too. Next: M2, the command log. The approved plan is in [m2-plan.md](m2-plan.md). Steps 1 and 2 are done: `recorder run` records commands through the installed helper, but does not store them yet. Next: step 3, the log.
+**Phase:** M0 is done: every spike works on Joe's machine. Joe builds locally with Claude Code on the Linux Lite machine. M1, file capture, is done too. Next: M2, the command log. The approved plan is in [m2-plan.md](m2-plan.md). Steps 1 to 3 are done: `recorder run` records commands through the installed helper and stores them in `events.jsonl`. Next: step 4, showing them.
 
 - [x] Check existing tools: [comparison](https://claude.ai/artifact/WUW94ai5mh3TxZhp5VF8ES)
 - [x] Joe chose the direction: keep the original plan
@@ -37,7 +37,7 @@ Each one is small and throwaway. Its result goes into `architecture.md`.
 ## M2: command log
 
 - [x] Helper binary, handshake and process tracking
-- [ ] Exec and exit events in `events.jsonl`, with a lost-event count
+- [x] Exec and exit events in `events.jsonl`, with a lost-event count
 - [ ] Install step for capabilities
 
 ## M3: review screen (completes the MVP)
@@ -90,6 +90,7 @@ Joe confirmed the four main ones on 2026-12-26; they are under Decisions. These 
 
 ## Log
 
+- 2026-12-27: M2 step 3: the command log in `events.jsonl`. It stays after keep or discard, and says so when something is missing.
 - 2026-12-27: M2 step 2: `recorder run` starts the helper, waits for the agent's processes without it, explains how to install it, and has `--no-commands`. Tested with the installed helper: Ctrl-C, Ctrl-Z, a killed helper and a killed recorder.
 - 2026-12-27: M2 step 1, the helper: `recorder-common`, `recorder-ebpf`, `recorder-bpf` and its client in `recorder-core`. Its tests pass with Ubuntu's kernel 6.8.0-146 in a temporary virtual machine, and on Joe's machine, where Joe installed it.
 - 2026-12-27: M2 plan written after testing the handshake between the agent's process and the helper on kernel 6.8, and approved by Joe.

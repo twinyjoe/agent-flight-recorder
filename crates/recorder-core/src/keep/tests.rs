@@ -100,7 +100,7 @@ impl Test {
         symlink("same", project.join("link")).unwrap();
 
         let store = Store::open(&root.join("state")).unwrap();
-        let mut session = store.create(&["agent".into()], &project).unwrap();
+        let mut session = store.create(&["agent".into()], &project, false).unwrap();
         session.create_overlay_directories(&project).unwrap();
         let upper = session.upper();
         write(&upper.join("edited"), "new, and longer", 0o644);

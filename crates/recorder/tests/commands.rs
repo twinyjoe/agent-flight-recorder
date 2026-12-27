@@ -16,6 +16,7 @@ use common::{Sandbox, Terminal, text};
 use nix::sys::signal::{Signal, kill, killpg};
 use nix::unistd::Pid;
 use recorder_core::helper::{Helper, INSTALLED};
+use recorder_core::log::{Log, Record};
 use recorder_core::session::State;
 
 const INCOMPLETE: &str = "ended too early";
@@ -49,6 +50,25 @@ fn wait_for_file(sandbox: &Sandbox, name: &str) {
     panic!("the agent did not create {name}");
 }
 
+/// The log of the newest session.
+fn log(sandbox: &Sandbox) -> Log {
+    let id = &sandbox.sessions()[0].id;
+    let session = sandbox.store().session(id).unwrap();
+    session.log().unwrap().unwrap()
+}
+
+/// The arguments of every command, one line each.
+fn commands(log: &Log) -> Vec<String> {
+    let line = |record: &Record| match record {
+        Record::Exec(command) => {
+            let args = command.args.iter().map(|arg| arg.0.to_str().unwrap());
+            Some(args.collect::<Vec<_>>().join(" "))
+        }
+        _ => None,
+    };
+    log.records.iter().filter_map(line).collect()
+}
+
 fn process(child: &std::process::Child) -> Pid {
     Pid::from_raw(child.id().cast_signed())
 }
@@ -62,11 +82,84 @@ fn a_recorded_session_ends_like_any_other() {
     let output = agent(&sandbox, script).output().unwrap();
     let messages = text(&output.stderr);
     assert_eq!(output.status.code(), Some(7), "{messages}");
-    assert!(messages.contains("Commands are recorded"), "{messages}");
     assert!(!messages.contains("warning"), "{messages}");
     assert!(sandbox.upper().join("new.txt").exists());
     assert!(sandbox.upper().join("late.txt").exists());
     assert_eq!(sandbox.sessions()[0].state, State::Pending);
+}
+
+#[test]
+fn the_log_has_every_command_and_outlives_the_decision() {
+    for decision in ["keep", "discard"] {
+        let Some(sandbox) = sandbox(decision) else {
+            return;
+        };
+        let script = "/bin/true 'a b'; mkdir sub; cd sub; (/bin/false x; :); touch f; exit 4";
+        let mut terminal =
+            Terminal::open(sandbox.recorder_with_commands(&["run", "sh", "-c", script]));
+        terminal.answer(&format!("{decision}\n"));
+        assert_eq!(terminal.exit_code(), Some(4));
+        assert!(!sandbox.upper().exists());
+
+        let log = log(&sandbox);
+        assert_eq!(log.lost, Some(Default::default()));
+        let shell = format!("sh -c {script}");
+        let expected = [
+            &shell,
+            "/bin/true a b",
+            "mkdir sub",
+            "/bin/false x",
+            "touch f",
+        ];
+        assert_eq!(commands(&log), expected);
+        let find = |name: &str| {
+            let found = log.records.iter().find_map(|record| match record {
+                Record::Exec(command) if command.args[0].0 == name => Some(command),
+                _ => None,
+            });
+            found.unwrap()
+        };
+        assert_eq!(find("mkdir").cwd.0, sandbox.project);
+        let failed = find("/bin/false");
+        assert_eq!(failed.cwd.0, sandbox.project.join("sub"));
+        let codes: Vec<_> = log
+            .records
+            .iter()
+            .filter_map(|record| match record {
+                Record::Exit { pid, code, .. } => Some((*pid, *code)),
+                _ => None,
+            })
+            .collect();
+        assert!(codes.contains(&(failed.pid, Some(1))));
+        assert_eq!(codes.last(), Some(&(find("sh").pid, Some(4))));
+        // Times count from the start of the session.
+        assert!(find("sh").time < 20_000_000_000 && find("sh").time < failed.time);
+    }
+}
+
+#[test]
+fn a_session_without_commands_has_no_log() {
+    let sandbox = Sandbox::new("no-log");
+    let output = sandbox.run("true");
+    assert!(text(&output.stderr).contains("Commands are not recorded."));
+    let id = &sandbox.sessions()[0].id;
+    assert!(
+        sandbox
+            .store()
+            .session(id)
+            .unwrap()
+            .log()
+            .unwrap()
+            .is_none()
+    );
+    assert!(
+        !sandbox
+            .store()
+            .path()
+            .join(id)
+            .join("events.jsonl")
+            .exists()
+    );
 }
 
 #[test]
@@ -132,6 +225,9 @@ fn an_agent_that_stops_the_helper_is_reported_and_loses_no_files() {
         assert_eq!(output.status.code(), Some(3), "{messages}");
         assert!(messages.contains(INCOMPLETE), "{messages}");
         assert!(sandbox.upper().join("new.txt").exists());
+        let log = log(&sandbox);
+        assert_eq!(log.lost, None);
+        assert_eq!(commands(&log).len(), 2, "{log:?}");
     }
 }
 
@@ -153,4 +249,8 @@ fn the_helper_ends_with_a_killed_recorder() {
         !helper.exists()
     });
     assert!(ended);
+    // What happened before is there, and the log says that it is incomplete.
+    let log = log(&sandbox);
+    assert_eq!(log.lost, None);
+    assert!(commands(&log).contains(&"touch ready".into()));
 }

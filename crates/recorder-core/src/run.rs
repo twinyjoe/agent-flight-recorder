@@ -4,6 +4,7 @@
 use std::collections::HashMap;
 use std::ffi::OsString;
 use std::fs;
+use std::io;
 use std::path::Path;
 use std::process::Command;
 use std::thread::sleep;
@@ -14,9 +15,11 @@ use nix::sys::prctl::set_child_subreaper;
 use nix::sys::signal::{Signal, kill, raise};
 use nix::sys::wait::{WaitPidFlag, WaitStatus, waitpid};
 use nix::unistd::{Pid, getpid};
+use recorder_common::message::Lost;
 
 use crate::commands::Recording;
 use crate::helper::Helper;
+use crate::log::Writer;
 use crate::overlay::{self, Overlay};
 use crate::session::{Session, Store};
 use crate::sys::{self, SavedSignals, StartError};
@@ -50,6 +53,15 @@ pub enum Missing {
     Some { events: u64, processes: u64 },
     /// Everything after an unknown moment, because the helper ended too early.
     Rest,
+    /// Everything after an unknown moment, because the log could not be written.
+    Unwritten(io::ErrorKind),
+}
+
+impl Missing {
+    pub(crate) fn from_counts(lost: Lost) -> Option<Self> {
+        let Lost { events, processes } = lost;
+        (events > 0 || processes > 0).then_some(Self::Some { events, processes })
+    }
 }
 
 /// Runs `command` over `project` and returns the session, waiting for a
@@ -70,7 +82,7 @@ pub fn run(
 ) -> Result<Session> {
     // First, so that a system without it does not even get a session.
     let helper = helper.map(Helper::start).transpose()?;
-    let mut session = store.create(command, project)?;
+    let mut session = store.create(command, project, helper.is_some())?;
     // Checked again now that a keep can see this session, so that neither can
     // miss the other.
     if let Err(error) = store.check_no_keep(project) {
@@ -78,14 +90,21 @@ pub fn run(
         return Err(error);
     }
     let terminal = Terminal::save();
-    let (agent, signals) = match start(&session, project, command, helper.as_ref(), started) {
+    let log = helper.as_ref().map(|_| Writer::create(session.dir()));
+    let started = log.transpose().and_then(|log| {
+        let started = start(&session, project, command, helper.as_ref(), started)?;
+        Ok((started, log))
+    });
+    let ((agent, signals), log) = match started {
         Ok(started) => started,
         Err(error) => {
             session.remove_unstarted(store)?;
             return Err(error);
         }
     };
-    let mut recording = helper.map(Recording::new);
+    let mut recording = helper
+        .zip(log)
+        .map(|(helper, log)| Recording::new(helper, log));
     let exit_code = wait_for_agent(agent, &mut recording)?;
     if let Some(terminal) = terminal {
         terminal.restore();

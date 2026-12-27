@@ -150,7 +150,7 @@ fn a_session_that_never_got_its_folders_can_be_discarded() {
     drop(
         sandbox
             .store()
-            .create(&["agent".into()], &sandbox.project)
+            .create(&["agent".into()], &sandbox.project, false)
             .unwrap(),
     );
     let before = snapshot(&sandbox.project);

@@ -20,7 +20,7 @@ fn sessions_are_listed_with_safe_text() {
     let sandbox = Sandbox::new("listed");
     let project = sandbox.root.join("home/code/shop\x1b[2J");
     let command = ["claude".into(), "a\nb".into()];
-    let mut session = sandbox.store().create(&command, &project).unwrap();
+    let mut session = sandbox.store().create(&command, &project, false).unwrap();
     let id = session.meta().id.clone();
     let list = || sandbox.recorder(&["list"]).output().unwrap().stdout;
     let expected = |shown: &str| {
@@ -39,7 +39,7 @@ fn a_damaged_session_is_reported_next_to_the_good_ones() {
     let create = || {
         sandbox
             .store()
-            .create(&["claude".into()], Path::new("/p"))
+            .create(&["claude".into()], Path::new("/p"), false)
             .unwrap()
     };
     let (good, bad) = (create(), create());
