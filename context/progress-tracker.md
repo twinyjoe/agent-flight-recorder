@@ -1,10 +1,10 @@
 # Progress tracker
 
-Last updated: 2026-12-26
+Last updated: 2026-12-27
 
 ## Now
 
-**Phase:** M0 is done: every spike works on Joe's machine. Joe builds locally with Claude Code on the Linux Lite machine. M1, file capture, is done too. Next: M2, the command log. It needs a plan that Joe approves first.
+**Phase:** M0 is done: every spike works on Joe's machine. Joe builds locally with Claude Code on the Linux Lite machine. M1, file capture, is done too. Next: M2, the command log. The approved plan is in [m2-plan.md](m2-plan.md).
 
 - [x] Check existing tools: [comparison](https://claude.ai/artifact/WUW94ai5mh3TxZhp5VF8ES)
 - [x] Joe chose the direction: keep the original plan
@@ -69,6 +69,7 @@ Each one is small and throwaway. Its result goes into `architecture.md`.
 | 2026-12-26 | M1 plan approved: dependencies `nix`, `clap`, `thiserror`, `anyhow`, `serde`, `serde_json`; the narrower conflict rule; CI on GitHub | Joe |
 | 2026-12-26 | Licence: `MIT OR Apache-2.0`; kernel-side eBPF code `MIT OR GPL-2.0`, declared as `Dual MIT/GPL` | Joe |
 | 2026-12-26 | MVP accepts that direct renames of existing directories fail with `EXDEV` in the overlay, and tells users | Joe |
+| 2026-12-27 | M2 plan approved: `aya` and `aya-ebpf`; fork events in the log; `recorder commands [id]`; `recorder run` stops without the helper unless `--no-commands` is given; nightly Rust pinned to `nightly-2026-12-25` | Joe |
 
 ## Assumptions to confirm
 
@@ -89,6 +90,7 @@ Joe confirmed the four main ones on 2026-12-26; they are under Decisions. These 
 
 ## Log
 
+- 2026-12-27: M2 plan written after testing the handshake between the agent's process and the helper on kernel 6.8, and approved by Joe.
 - 2026-12-26: M1 is done. In a third real session, with its shell blocked, Claude Code used its Edit and Write tools, and Joe kept the result. Every file matched the expected content and mode exactly. Joe reported that Ctrl-Z with `fg` worked and that nothing looked wrong on screen in any of the three sessions. The M1 plan was deleted, as planned; `architecture.md` has the lasting facts.
 - 2026-12-26: Joe ran two real Claude Code 2.1.358 sessions through `recorder` on a temporary Git project and discarded one and kept the other. The kept repository was intact, with every requested change, and nothing from the discarded session. They overlapped, so a file-by-file comparison with Claude's view was not possible. Claude used only shell commands, so its Edit and Write tools are still untested. Following from that, keep now refuses while another session uses the same files, and `recorder run` warns.
 - 2026-12-26: M1 step 6, first half: crash tests for whole sessions. They led to three changes: captured files are flushed before a session is pending, a restart during a session is pointed out, and a session that filled the disk can be discarded. The real session is still to do.
