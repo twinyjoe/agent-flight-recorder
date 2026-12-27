@@ -1,0 +1,27 @@
+[package]
+name = "recorder-ebpf"
+version = "0.1.0"
+edition = "2024"
+license = "MIT OR GPL-2.0-only"
+publish = false
+description = "Kernel-side program of Agent Flight Recorder"
+
+[dependencies]
+aya-ebpf = "0.3.0"
+recorder-common = { path = "../recorder-common" }
+
+[[bin]]
+name = "recorder-ebpf"
+path = "src/main.rs"
+test = false
+bench = false
+
+[profile.dev]
+panic = "abort"
+
+[profile.release]
+panic = "abort"
+codegen-units = 1
+debug = 2
+
+[workspace]

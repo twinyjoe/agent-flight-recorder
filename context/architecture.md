@@ -7,20 +7,19 @@
 ```text
 recorder run claude
   1. check the system (below), create session directory
-  2. start the eBPF helper, wait until it reports "attached"
+  2. start the eBPF helper, wait until it reports "ready"
   3. fork the child
        new user + mount namespace
        mount overlayfs over the project path
        (M4) apply Landlock
-       wait for "go"
-  4. register the child's PID with the helper, send "go"
+  4. the child asks the helper to record it, and waits for the answer
   5. child execs `claude` on the user's terminal
   6. wait for the process tree to end
   7. read the change list from the overlay's upper directory
   8. review -> keep (apply) or discard (delete)
 ```
 
-The child waits in step 3 so that no command runs before recording is active.
+The child waits in step 4 so that no command runs before recording is active.
 
 The mount in step 3 is itself the check that the system supports overlays: it happens before the agent starts, and on the real project. If it fails, `recorder` names the step and the likely cause, and removes the empty session. M2 adds a check for BTF and the helper to step 1.
 
@@ -128,8 +127,8 @@ Delete the session's upper and work directories. The project is not touched. The
 ## Command log: eBPF with Aya
 
 - Programs attach to process `fork`, `exec` and `exit`. A BPF map holds the tracked PIDs: the child is added first, `fork` adds descendants, `exit` removes them. No cgroup setup is needed.
-- `exec` records PID, parent PID, time, executable path and arguments; `exit` records status. Working directory is read at `exec`.
-- Events go through a ring buffer. The kernel side counts events it could not write, and the count is stored in the log. Long argument lists are truncated and flagged.
+- `exec` records PID, parent PID, time, executable path and arguments; `exit` records status. Working directory is read at `exec`. `fork` records who created a process: a subshell never runs `exec`, and a detached process gets another parent, so their commands could not be placed otherwise.
+- Events go through a ring buffer. The kernel side counts events it could not write, and the count is stored in the log. Argument lists over 16 KiB, program paths over 511 bytes, and working directories over about 1.8 KB or 64 levels are cut and flagged.
 - Use BTF tracepoints, so the helper does not need access to tracefs. Requires a kernel built with BTF.
 - Rust eBPF programs cannot use CO-RE relocations, so they do not adapt to a kernel's struct layout by themselves. The loader reads the field offsets it needs from `/sys/kernel/btf/vmlinux` at start and passes them in as read-only globals. If a field is missing, it stops and says which.
 - The working directory is built by walking up the directory entries and across mounts, inside the kernel program. The helper function that returns a path is not allowed in these tracepoints.
@@ -142,7 +141,7 @@ Delete the session's upper and work directories. The project is not touched. The
 - Arguments, working directory, parent and exit status were correct for odd arguments, deep and non-ASCII folders, scripts, commands started from threads, a detached grandchild, death by signal, and a command inside the overlay spike. Processes outside the tree were not recorded.
 - No events were lost with a 16 MiB ring buffer: 20,003 of 20,003 commands in a flood of short processes, and 3,602 of 3,602 in a `make -j16` build of 1,200 files.
 - Spare room: 4,000 short commands lost nothing with 256 KiB and lost 368 events with 64 KiB. With a 4 KiB buffer, the lost count matched the missing events exactly.
-- Cost: about 1.1 s once, for start and stop in a debug build, and under 0.1 ms per command. M2 should find out where the 1.1 s goes.
+- Cost: about 1.1 s once, for start and stop in a debug build, and under 0.1 ms per command. Most of the 1.1 s was the kernel checking the program that builds the working directory. M2 keeps the path length in memory instead of a register, which leaves the kernel fewer cases to check: start and stop now take about 0.4 s in a debug build.
 - Limits in the spike: arguments are cut at 16 KiB and the working directory at about 1.8 KB or 64 levels, both flagged. Failed `exec` calls are not recorded.
 
 ### Privileges
@@ -150,12 +149,21 @@ Delete the session's upper and work directories. The project is not touched. The
 Loading these programs needs `CAP_BPF` and `CAP_PERFMON`; running the agent must not. So there are two binaries:
 
 - `recorder`: unprivileged. Does everything except eBPF.
-- `recorder-bpf`: a small helper with only those two file capabilities, set once at install with `setcap`. It takes a PID to track over a pipe and writes events back. It must verify that the PID belongs to the calling user, and it accepts no paths or programs from the caller.
+- `recorder-bpf`: a small helper with only those two file capabilities, set once at install with `setcap`. It takes no arguments, paths or programs from its caller.
+
+The two talk over a Unix socket that keeps message boundaries (`recorder-common/src/message.rs`):
+
+1. The helper loads and attaches its programs, drops all capabilities and sends its build ID, a hash of all sources that end up in it. `recorder` refuses a helper built from other sources.
+2. The child that will become the agent asks to be recorded. The kernel adds the sender's PID and user to the message, so nobody can name another process. This works from inside the new namespaces. It has to be the child, because Rust's `spawn` returns only after `exec`. The socket closes at `exec`, so the agent never has it.
+3. The helper tracks that PID, answers, and passes on every event.
+4. When the tree has ended, `recorder` closes its side for writing. The helper detaches, sends what is left and the lost counts, and exits. If `recorder` dies, the helper exits too.
+
+It refuses to work in a container, where the kernel-side program would see other PIDs than the socket reports.
 
 Install, once and after each helper update, because replacing the file clears its capabilities:
 
 ```sh
-sudo install -o root -g root -m 0755 recorder-bpf /usr/local/libexec/recorder-bpf
+sudo install -D -o root -g root -m 0755 recorder-bpf /usr/local/libexec/recorder-bpf
 sudo setcap cap_bpf,cap_perfmon+ep /usr/local/libexec/recorder-bpf
 ```
 
@@ -208,7 +216,7 @@ crates/recorder-core/     overlay, change list, keep/discard, event types, stora
 crates/recorder-tui/      ratatui review screen
 crates/recorder-bpf/      privileged helper
 crates/recorder-ebpf/     kernel-side programs (no_std)
-crates/recorder-common/   types shared by the last two
+crates/recorder-common/   formats shared by `recorder-core` and the last two
 ```
 
 ## Target system

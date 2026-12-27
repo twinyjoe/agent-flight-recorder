@@ -1,0 +1,18 @@
+[package]
+name = "recorder-bpf"
+description = "Privileged helper of Agent Flight Recorder: records the commands of one process tree"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+publish.workspace = true
+
+# Keep these few: this program runs with extra privileges.
+[dependencies]
+# Named here and not in the workspace, so that an update changes the build ID.
+aya = "0.16.0"
+nix.workspace = true
+recorder-common.workspace = true
+
+[lints]
+workspace = true

@@ -1,0 +1,11 @@
+[package]
+name = "recorder-common"
+description = "Formats shared by Agent Flight Recorder, its helper and its kernel-side program"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+publish.workspace = true
+
+[lints]
+workspace = true

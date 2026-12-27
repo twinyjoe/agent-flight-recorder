@@ -100,6 +100,19 @@ pub enum Error {
         action: &'static str,
         source: nix::Error,
     },
+    #[error("the helper that records commands is not installed at {}", crate::display::path(.0))]
+    HelperMissing(PathBuf),
+    #[error("the installed helper that records commands does not fit this recorder")]
+    HelperOutdated,
+    #[error("the installed helper that records commands has lost its capabilities")]
+    HelperUnprivileged,
+    #[error("commands cannot be recorded: {}", crate::display::escape(.0.as_ref()))]
+    HelperFailed(String),
+    #[error("could not {action} the helper that records commands")]
+    Helper {
+        action: &'static str,
+        source: io::Error,
+    },
     #[error("a session cannot change from {from} to {to}")]
     Transition { from: State, to: State },
 }

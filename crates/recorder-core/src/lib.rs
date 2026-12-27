@@ -3,6 +3,7 @@
 pub mod changes;
 pub mod display;
 mod error;
+pub mod helper;
 mod journal;
 pub mod keep;
 mod overlay;

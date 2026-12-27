@@ -4,7 +4,7 @@ Last updated: 2026-12-27
 
 ## Now
 
-**Phase:** M0 is done: every spike works on Joe's machine. Joe builds locally with Claude Code on the Linux Lite machine. M1, file capture, is done too. Next: M2, the command log. The approved plan is in [m2-plan.md](m2-plan.md).
+**Phase:** M0 is done: every spike works on Joe's machine. Joe builds locally with Claude Code on the Linux Lite machine. M1, file capture, is done too. Next: M2, the command log. The approved plan is in [m2-plan.md](m2-plan.md). Step 1, the helper, is written and tested in a virtual machine; Joe still has to install it.
 
 - [x] Check existing tools: [comparison](https://claude.ai/artifact/WUW94ai5mh3TxZhp5VF8ES)
 - [x] Joe chose the direction: keep the original plan
@@ -90,6 +90,7 @@ Joe confirmed the four main ones on 2026-12-26; they are under Decisions. These 
 
 ## Log
 
+- 2026-12-27: M2 step 1, the helper: `recorder-common`, `recorder-ebpf`, `recorder-bpf` and its client in `recorder-core`. Its tests pass with Ubuntu's kernel 6.8.0-146 in a temporary virtual machine, without root on Joe's machine. Not run yet: the helper installed on Joe's machine itself, and the new CI steps.
 - 2026-12-27: M2 plan written after testing the handshake between the agent's process and the helper on kernel 6.8, and approved by Joe.
 - 2026-12-26: M1 is done. In a third real session, with its shell blocked, Claude Code used its Edit and Write tools, and Joe kept the result. Every file matched the expected content and mode exactly. Joe reported that Ctrl-Z with `fg` worked and that nothing looked wrong on screen in any of the three sessions. The M1 plan was deleted, as planned; `architecture.md` has the lasting facts.
 - 2026-12-26: Joe ran two real Claude Code 2.1.358 sessions through `recorder` on a temporary Git project and discarded one and kept the other. The kept repository was intact, with every requested change, and nothing from the discarded session. They overlapped, so a file-by-file comparison with Claude's view was not possible. Claude used only shell commands, so its Edit and Write tools are still untested. Following from that, keep now refuses while another session uses the same files, and `recorder run` warns.

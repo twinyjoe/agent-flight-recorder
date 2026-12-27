@@ -1,7 +1,9 @@
 [workspace]
 resolver = "3"
-members = ["crates/recorder", "crates/recorder-core"]
-exclude = ["spikes"]
+members = ["crates/recorder", "crates/recorder-bpf", "crates/recorder-common", "crates/recorder-core"]
+# The kernel-side program needs another target and nightly Rust. The build script
+# of `recorder-bpf` builds it.
+exclude = ["crates/recorder-ebpf", "spikes"]
 
 [workspace.package]
 version = "0.1.0"
@@ -13,7 +15,8 @@ publish = false
 [workspace.dependencies]
 anyhow = "1.0.105"
 clap = { version = "4.6.10", features = ["derive"] }
-nix = { version = "0.32.0", features = ["dir", "fs", "mount", "process", "sched", "signal", "term", "user"] }
+nix = { version = "0.32.0", features = ["dir", "fs", "mount", "poll", "process", "sched", "signal", "socket", "term", "uio", "user"] }
+recorder-common = { path = "crates/recorder-common" }
 recorder-core = { path = "crates/recorder-core" }
 serde = { version = "1.0.230", features = ["derive"] }
 serde_json = "1.0.157"
